@@ -1,0 +1,426 @@
+---
+title: "Visual Effects"
+description: "Aurora backgrounds, neon glows, and CRT filters"
+---
+
+## Overview
+
+NotchTerminal includes beautiful Metal-powered visual effects to customize your terminal experience. All effects are GPU-accelerated for smooth performance.
+
+## Aurora Background
+
+The aurora background adds flowing, animated gradients to the expanded notch.
+
+### Enabling Aurora
+
+```swift
+@AppStorage(AppPreferences.Keys.auroraBackgroundEnabled) 
+var auroraBackgroundEnabled: Bool = AppPreferences.Defaults.auroraBackgroundEnabled
+```
+
+**Default:** `false`
+
+The aurora only appears when the notch is expanded:
+
+```swift
+if effectiveAuroraBackgroundEnabled && model.isExpanded {
+    NotchMetalEffectView(isActive: model.isExpanded, theme: effectiveAuroraTheme)
+        .opacity(0.85)
+        .transition(.opacity)
+}
+```
+
+### Aurora Themes
+
+Five built-in themes are available:
+
+<CardGroup cols={2}>
+  <Card title="Classic" icon="stars">
+    **Purple & Blue**  
+    Deep purples blending into ocean blues
+    
+    ```swift
+    case .classic:
+        return AuroraColors(
+            color1: SIMD3(0.15, 0.02, 0.40),
+            color2: SIMD3(0.00, 0.20, 0.50),
+            color3: SIMD3(0.00, 0.40, 0.50)
+        )
+    ```
+  </Card>
+  
+  <Card title="Neon" icon="bolt">
+    **Cyan & Green**  
+    Electric cyan with vibrant greens
+    
+    ```swift
+    case .neon:
+        return AuroraColors(
+            color1: SIMD3(0.00, 0.50, 0.20),
+            color2: SIMD3(0.00, 0.45, 0.60),
+            color3: SIMD3(0.20, 0.80, 0.30)
+        )
+    ```
+  </Card>
+  
+  <Card title="Sunset" icon="sun">
+    **Orange & Pink**  
+    Warm sunset oranges and magentas
+    
+    ```swift
+    case .sunset:
+        return AuroraColors(
+            color1: SIMD3(0.60, 0.10, 0.20),
+            color2: SIMD3(0.70, 0.30, 0.00),
+            color3: SIMD3(0.80, 0.15, 0.40)
+        )
+    ```
+  </Card>
+  
+  <Card title="Crimson" icon="fire">
+    **Red & Dark Red**  
+    Deep crimson and blood red tones
+    
+    ```swift
+    case .crimson:
+        return AuroraColors(
+            color1: SIMD3(0.50, 0.00, 0.05),
+            color2: SIMD3(0.30, 0.00, 0.00),
+            color3: SIMD3(0.80, 0.05, 0.10)
+        )
+    ```
+  </Card>
+  
+  <Card title="Matrix" icon="code">
+    **Black & Emerald**  
+    Matrix-inspired green on black
+    
+    ```swift
+    case .matrix:
+        return AuroraColors(
+            color1: SIMD3(0.00, 0.20, 0.00),
+            color2: SIMD3(0.00, 0.40, 0.05),
+            color3: SIMD3(0.10, 0.80, 0.10)
+        )
+    ```
+  </Card>
+</CardGroup>
+
+### Aurora Shader
+
+The aurora effect is rendered using a Metal fragment shader:
+
+```metal
+fragment half4 notchFragment(VertexOut in [[stage_in]], 
+                             constant float &time [[buffer(0)]],
+                             constant AuroraColors &colors [[buffer(1)]]) {
+    float2 uv = in.uv;
+    
+    // Smooth, slow time
+    float t = time * 0.15;
+    
+    // Wave calculations
+    float wave1 = sin((uv.x * 2.5) + t) * 0.5 + 0.5;
+    float wave2 = sin((uv.y * 3.0) - (t * 0.9)) * 0.5 + 0.5;
+    float wave3 = sin(((uv.x + uv.y) * 2.0) + (t * 1.4)) * 0.5 + 0.5;
+    
+    float aurora = (wave1 + wave2 + wave3) * 0.33;
+    
+    // Softer vignette
+    float2 center = float2(0.5, 0.1);
+    float d = distance(uv, center);
+    float glow = smoothstep(1.2, 0.0, d); 
+    
+    // Vertical fade at top
+    float verticalFade = smoothstep(0.98, 0.60, uv.y);
+    glow *= verticalFade;
+    
+    // Mix colors dynamically
+    float3 color = mix(colors.color1, colors.color2, aurora);
+    color = mix(color, colors.color3, wave3 * wave1);
+    color += 0.04 * sin((uv.x * 12.0) + (uv.y * 12.0) + (time * 1.5));
+    color *= glow;
+    
+    float alpha = clamp(aurora * glow * 1.5, 0.0, 0.75);
+    return half4(half3(color), half(alpha));
+}
+```
+
+**Key Features:**
+- Sine wave-based animation for organic motion
+- Time multiplier of 0.15 for slow, gentle movement
+- Vignette centered at `(0.5, 0.1)` to focus glow near the top
+- Vertical fade ensures pure black at the very top for seamless blending with hardware notch
+
+## Fake Notch Glow
+
+On displays **without a physical notch**, you can enable a neon border glow effect.
+
+### Enabling Glow
+
+```swift
+@AppStorage(AppPreferences.Keys.fakeNotchGlowEnabled) 
+var fakeNotchGlowEnabled: Bool = AppPreferences.Defaults.fakeNotchGlowEnabled
+
+@AppStorage(AppPreferences.Keys.fakeNotchGlowTheme) 
+var fakeNotchGlowTheme: GlowTheme = .cyberpunk
+```
+
+**Default:** `false` (disabled)
+
+<Note>
+Glow effects are only available on displays without a physical notch. They're automatically hidden on MacBook Pro models with the hardware notch.
+</Note>
+
+### Glow Themes
+
+<Accordion title="Cyberpunk (Pink & Cyan)">
+Hot pink and cyan neon, perfect for a retro-futuristic vibe.
+
+```swift
+case .cyberpunk:
+    return AuroraColors(
+        color1: SIMD3(1.0, 0.0, 0.5), 
+        color2: SIMD3(0.0, 0.8, 1.0)
+    )
+```
+</Accordion>
+
+<Accordion title="Neon Classic (Red & Blue)">
+Classic neon red and blue for a timeless look.
+
+```swift
+case .neonClassic:
+    return AuroraColors(
+        color1: SIMD3(1.0, 0.1, 0.1), 
+        color2: SIMD3(0.1, 0.2, 1.0)
+    )
+```
+</Accordion>
+
+<Accordion title="Fire (Red & Yellow)">
+Flaming red and yellow gradients.
+
+```swift
+case .fire:
+    return AuroraColors(
+        color1: SIMD3(1.0, 0.2, 0.0), 
+        color2: SIMD3(1.0, 0.8, 0.1)
+    )
+```
+</Accordion>
+
+<Accordion title="Plasma (Purple & Blue)">
+Plasma-inspired purple and blue tones.
+
+```swift
+case .plasma:
+    return AuroraColors(
+        color1: SIMD3(0.6, 0.1, 1.0), 
+        color2: SIMD3(0.1, 0.5, 1.0)
+    )
+```
+</Accordion>
+
+<Accordion title="Emerald (Green & Yellow)">
+Emerald green with yellow-green accents.
+
+```swift
+case .emerald:
+    return AuroraColors(
+        color1: SIMD3(0.0, 0.8, 0.4), 
+        color2: SIMD3(0.6, 1.0, 0.1)
+    )
+```
+</Accordion>
+
+### Glow Shader
+
+The border glow uses a separate Metal shader:
+
+```metal
+fragment half4 neonBorderFragment(VertexOut in [[stage_in]], 
+                                  constant float &time [[buffer(0)]],
+                                  constant AuroraColors &colors [[buffer(1)]]) {
+    float2 uv = in.uv;
+    float t = time * 0.8;
+    
+    float flowMix = 0.5 + 0.5 * sin(uv.x * 3.1415 + t);
+    float flowMixY = 0.5 + 0.5 * cos(uv.y * 3.1415 - t * 0.5);
+    float colorMix = mix(flowMix, flowMixY, 0.5);
+    
+    float3 baseColor = mix(colors.color1, colors.color2, saturate(colorMix));
+    
+    float pulse = 0.8 + 0.2 * sin(time * 1.5);
+    float intensityFlow = 0.8 + 0.2 * sin((uv.x * 4.0) - (time * 2.0));
+    
+    float3 finalColor = baseColor * pulse * intensityFlow * 1.5;
+    
+    return half4(half3(finalColor), half(1.0));
+}
+```
+
+The glow is applied as a border mask:
+
+```swift
+NotchMetalEffectView(
+    isActive: model.isExpanded, 
+    shader: "neonBorderFragment", 
+    glowTheme: model.fakeNotchGlowTheme
+)
+.mask {
+    RoundedRectangle(cornerRadius: notchCornerRadius, style: .continuous)
+        .stroke(lineWidth: model.isExpanded ? 18 : 7)
+        .blur(radius: model.isExpanded ? 10 : 3)
+}
+.opacity(model.isExpanded ? 0.82 : 0.52)
+```
+
+## CRT Filter
+
+Add a retro CRT monitor effect to terminal windows.
+
+### Enabling CRT Filter
+
+```swift
+@AppStorage(AppPreferences.Keys.enableCRTFilter) 
+var enableCRTFilter = AppPreferences.Defaults.enableCRTFilter
+```
+
+**Default:** `false`
+
+### CRT Shader Effects
+
+The CRT filter is implemented as a SwiftUI shader:
+
+```metal
+[[ stitchable ]] half4 crtFilter(float2 position, half4 color, 
+                                  float2 size, float time) {
+    float2 uv = position / size;
+    
+    // 1. Curvature (barrel distortion)
+    float2 crt_uv = uv * 2.0 - 1.0;
+    float2 offset = crt_uv.yx / 8.0; 
+    float2 curved_uv = crt_uv + crt_uv * offset * offset;
+    
+    // Solid black outside the tube
+    if (abs(curved_uv.x) > 1.0 || abs(curved_uv.y) > 1.0) {
+        return half4(0.0, 0.0, 0.0, 1.0); 
+    }
+    
+    // 2. Scanlines
+    float scanline = sin(uv.y * size.y * 1.5) * 0.04;
+    
+    // 3. Vignette (darken edges)
+    float vignette = distance(uv, float2(0.5, 0.5));
+    vignette = smoothstep(1.0, 0.2, vignette);
+    
+    // 4. Static noise
+    float noise = fract(sin(dot(uv, float2(12.9898, 78.233)) + time * 10.0) 
+                        * 43758.5453) * 0.03;
+    
+    float darkness = (1.0 - vignette) + scanline + noise;
+    return half4(0.0, 0.0, 0.0, clamp(half(darkness), 0.0h, 1.0h));
+}
+```
+
+**CRT Effects Include:**
+- **Barrel Distortion**: Curved edges mimicking CRT tube curvature
+- **Scanlines**: Horizontal lines at 1.5× vertical frequency
+- **Vignette**: Darkened corners and edges
+- **Static Noise**: Animated grain at 0.03 intensity
+
+<Warning>
+The CRT filter adds a retro aesthetic but may reduce readability. It's best for nostalgia rather than productivity.
+</Warning>
+
+## Per-Display Effect Customization
+
+Aurora backgrounds can be customized per display:
+
+```swift
+static func hasCustomAuroraOverride(
+    for displayID: CGDirectDisplayID
+) -> Bool {
+    customAuroraOverrideDisplayIDs().contains(displayID)
+}
+
+static func auroraBackgroundEnabled(
+    for displayID: CGDirectDisplayID,
+    fallback: Bool
+) -> Bool {
+    guard hasCustomAuroraOverride(for: displayID) else { return fallback }
+    return perDisplayBoolMap(forKey: Keys.auroraDisplayEnabledMap)[String(displayID)] 
+           ?? fallback
+}
+
+static func auroraTheme(
+    for displayID: CGDirectDisplayID,
+    fallback: String
+) -> String {
+    guard hasCustomAuroraOverride(for: displayID) else { return fallback }
+    return perDisplayStringMap(forKey: Keys.auroraDisplayThemeMap)[String(displayID)] 
+           ?? fallback
+}
+```
+
+### Setting Per-Display Overrides
+
+```swift
+AppPreferences.setCustomAuroraOverrideEnabled(true, for: displayID)
+AppPreferences.setAuroraBackgroundEnabled(true, for: displayID)
+AppPreferences.setAuroraTheme("neon", for: displayID)
+```
+
+This allows different displays to have:
+- Different aurora themes
+- Aurora enabled/disabled independently
+- Global fallback when no override is set
+
+<Card title="Multi-Display Example" icon="display">
+**Laptop Display**: Matrix theme with aurora enabled  
+**External Monitor 1**: Sunset theme with aurora enabled  
+**External Monitor 2**: Aurora disabled (uses global setting)
+</Card>
+
+## Metal Rendering Pipeline
+
+All effects use a shared Metal rendering pipeline:
+
+```swift
+final class MetalEffectRenderer: NSObject, MTKViewDelegate {
+    func configure(with view: MTKView) {
+        commandQueue = device.makeCommandQueue()
+        
+        let descriptor = MTLRenderPipelineDescriptor()
+        descriptor.vertexFunction = library.makeFunction(name: "notchVertex")
+        descriptor.fragmentFunction = library.makeFunction(name: fragmentFunctionName)
+        descriptor.colorAttachments[0].isBlendingEnabled = true
+        descriptor.colorAttachments[0].sourceRGBBlendFactor = .sourceAlpha
+        descriptor.colorAttachments[0].destinationRGBBlendFactor = .oneMinusSourceAlpha
+        
+        pipelineState = try? device.makeRenderPipelineState(descriptor: descriptor)
+    }
+    
+    func draw(in view: MTKView) {
+        let time = Float(CACurrentMediaTime() - start)
+        encoder.setRenderPipelineState(pipelineState)
+        encoder.setFragmentBytes([time], length: MemoryLayout<Float>.size, index: 0)
+        
+        let colors = getAuroraColors(for: auroraTheme)
+        encoder.setFragmentBytes([colors], length: MemoryLayout<AuroraColors>.stride, 
+                                  index: 1)
+        
+        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+        encoder.endEncoding()
+        commandBuffer.present(drawable)
+        commandBuffer.commit()
+    }
+}
+```
+
+**Blending Mode:** Source-over with alpha blending for smooth transparency
+
+<Tip>
+All effects run at the display's native refresh rate (up to 120Hz on ProMotion displays) for buttery-smooth animations.
+</Tip>

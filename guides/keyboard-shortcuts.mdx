@@ -1,0 +1,226 @@
+---
+title: Keyboard Shortcuts
+description: Master NotchTerminal with essential keyboard shortcuts for terminal control, window management, and text editing
+icon: keyboard
+---
+
+NotchTerminal provides standard macOS keyboard shortcuts for terminal operations and window management.
+
+## Terminal Shortcuts
+
+### Text Editing & Selection
+
+| Shortcut | Action | Description |
+|----------|--------|-------------|
+| `⌘C` | Copy | Copy selected text to clipboard |
+| `⌘V` | Paste | Paste clipboard contents into terminal |
+| `⌘A` | Select All | Select all text in the terminal buffer |
+
+<Note>
+These shortcuts are registered in the Edit menu (`NotchTerminalApp.swift:55-57`) to ensure proper routing to the focused TerminalView.
+</Note>
+
+```swift
+// From NotchTerminalApp.swift:55-57
+editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+```
+
+### Terminal Display
+
+| Shortcut | Action | Description |
+|----------|--------|-------------|
+| `⌘K` | Clear Screen | Clear terminal output (standard shell behavior) |
+| `⌘F` | Find | Search terminal output (if supported by shell) |
+
+<Tip>
+`⌘K` sends the clear command to your shell. Behavior may vary depending on your shell configuration (bash, zsh, fish, etc.).
+</Tip>
+
+### Font Size Control
+
+| Shortcut | Action | Description |
+|----------|--------|-------------|
+| `⌘+` (or `⌘=`) | Increase Font Size | Make terminal text larger |
+| `⌘-` | Decrease Font Size | Make terminal text smaller |
+
+Font size adjusts between 10pt and 28pt with smooth scaling.
+
+```swift
+// From MetalBlackWindow.swift:23-29
+switch event.charactersIgnoringModifiers {
+case "+", "=":
+    onCommandPlus?()
+    return true
+case "-":
+    onCommandMinus?()
+    return true
+```
+
+Implementation in `MetalBlackWindow.swift:552-561`:
+
+```swift
+private func adjustTerminalFontSize(id: UUID, delta: CGFloat) {
+    guard var instance = windows[id] else { return }
+    let minSize: CGFloat = 10
+    let maxSize: CGFloat = 28
+    let newSize = min(max(instance.terminalFontSize + delta, minSize), maxSize)
+    guard newSize != instance.terminalFontSize else { return }
+    instance.terminalFontSize = newSize
+    windows[id] = instance
+    updateContent(for: id)
+}
+```
+
+---
+
+## Window Management
+
+### Close & Minimize
+
+| Shortcut | Action | Description |
+|----------|--------|-------------|
+| `⌘W` | Close Window | Close active terminal (behavior depends on settings) |
+
+<AccordionGroup>
+  <Accordion title="Close Action Modes">
+    The behavior of `⌘W` depends on your **Close Action Mode** setting:
+    
+    - **Close Window Only**: Hides window but keeps processes running
+    - **Terminate Process and Close** (default): Kills shell and background processes
+    
+    Configure in **Settings → General → Terminal Actions**.
+  </Accordion>
+
+  <Accordion title="Minimize vs. Close">
+    NotchTerminal doesn't use traditional minimize shortcuts. Instead:
+    
+    - Click the notch chip to minimize a terminal
+    - Drag a window to the notch (if "Drag to Notch" is enabled)
+    - Use the window menu in the notch overlay
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Settings & Navigation
+
+| Shortcut | Action | Description |
+|----------|--------|-------------|
+| `⌘,` | Open Settings | Open NotchTerminal preferences window |
+
+---
+
+## System Integration
+
+### Edit Menu
+
+NotchTerminal runs as an **accessory app** (LSUIElement), so it manually provides the Edit menu to ensure standard shortcuts work:
+
+```swift
+// From NotchTerminalApp.swift:45-60
+private func setupEditMenu() {
+    let mainMenu = NSMenu()
+    let editMenuItem = NSMenuItem()
+    mainMenu.addItem(editMenuItem)
+    
+    let editMenu = NSMenu(title: "Edit")
+    editMenuItem.submenu = editMenu
+    
+    // Standard macOS Edit actions
+    editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+    editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+    editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+    
+    NSApp.mainMenu = mainMenu
+}
+```
+
+<Warning>
+Without this manual menu setup, `⌘C`, `⌘V`, and `⌘A` would not be routed to the focused TerminalView.
+</Warning>
+
+---
+
+## Custom Shortcuts
+
+NotchTerminal currently does not support user-defined keyboard shortcuts. All shortcuts are hardcoded in the app.
+
+### Future Enhancement Opportunity
+
+If you'd like customizable shortcuts, consider:
+
+1. Adding a `KeyboardShortcuts` preference panel
+2. Storing custom bindings in `UserDefaults`
+3. Implementing `NSEvent` monitors for global hotkeys
+
+---
+
+## Terminal-Specific Behavior
+
+### Shell vs. App Shortcuts
+
+Some keyboard shortcuts are handled by your shell, not NotchTerminal:
+
+| Shortcut | Handled By | Action |
+|----------|------------|--------|
+| `Ctrl+C` | Shell | Interrupt current process |
+| `Ctrl+D` | Shell | End of input / exit shell |
+| `Ctrl+Z` | Shell | Suspend current process |
+| `Ctrl+L` | Shell | Clear screen (alternative to `⌘K`) |
+| `Ctrl+R` | Shell | Reverse search command history |
+| `Ctrl+A` / `Ctrl+E` | Shell | Move cursor to start/end of line |
+
+<Tip>
+Learn your shell's shortcuts (bash, zsh, fish) to maximize productivity. NotchTerminal passes all input directly to the underlying terminal emulator.
+</Tip>
+
+---
+
+## Interactive Terminal Panel
+
+The `InteractiveTerminalPanel` class (defined in `MetalBlackWindow.swift:11-34`) handles keyboard events:
+
+```swift
+final class InteractiveTerminalPanel: NSPanel {
+    var onCommandPlus: (() -> Void)?
+    var onCommandMinus: (() -> Void)?
+
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard event.modifierFlags.contains(.command) else {
+            return super.performKeyEquivalent(with: event)
+        }
+
+        switch event.charactersIgnoringModifiers {
+        case "+", "=":
+            onCommandPlus?()
+            return true
+        case "-":
+            onCommandMinus?()
+            return true
+        default:
+            return super.performKeyEquivalent(with: event)
+        }
+    }
+}
+```
+
+This ensures `⌘+` and `⌘-` are always captured for font size control, even when the terminal has focus.
+
+---
+
+## Accessibility
+
+NotchTerminal supports macOS accessibility features:
+
+- **VoiceOver**: All UI elements are labeled
+- **Keyboard Navigation**: Full keyboard access to all controls
+- **Zoom**: Compatible with system-wide zoom shortcuts (`⌘Option +/-`)
+
+<Note>
+If you use accessibility tools and encounter issues, please report them on [GitHub Issues](https://github.com/iDams/NotchTerminal/issues).
+</Note>

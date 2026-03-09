@@ -1,0 +1,154 @@
+---
+title: "LanguageManager"
+description: "Singleton service for managing app localization and language preferences"
+---
+
+`LanguageManager` is an `@Observable` singleton that handles localization for NotchTerminal. It manages user language preferences, auto-detects system language, and provides localized string lookups.
+
+## Class Declaration
+
+```swift
+@Observable
+final class LanguageManager: ObservableObject {
+    static let shared: LanguageManager
+}
+```
+
+## Properties
+
+<ParamField path="currentLanguage" type="String">
+  The active language code. Returns user override if set, otherwise falls back to `systemLanguage`. Read-only computed property.
+</ParamField>
+
+<ParamField path="systemLanguage" type="String">
+  The system's preferred language code based on `Locale.preferredLanguages`. Returns the first supported language from the system preferences, or `"en"` as fallback. Read-only computed property.
+</ParamField>
+
+<ParamField path="userHasSelectedLanguage" type="Bool">
+  Indicates whether the user has manually selected a language override. Returns `true` if a user override exists in UserDefaults. Read-only computed property.
+</ParamField>
+
+<ParamField path="updateTrigger" type="Int">
+  Internal counter incremented when language changes to trigger UI updates. Read-only computed property.
+</ParamField>
+
+<ParamField path="availableLanguages" type="[(code: String, name: String)]">
+  Returns all supported languages as an array of tuples containing language code and localized display name. Read-only computed property.
+</ParamField>
+
+## Methods
+
+<ParamField path="setLanguage(_:)" type="(String) -> Void">
+  Sets a user language override.
+  
+  **Parameters:**
+  - `languageCode` (String): The language code to set (must be in `supportedLanguageCodes`)
+  
+  **Behavior:**
+  - Validates the language code against supported languages
+  - Persists to UserDefaults with key `"userLanguageOverride"`
+  - Increments `updateTrigger` and sends `objectWillChange` notification
+  - Silently ignores invalid language codes
+</ParamField>
+
+<ParamField path="resetToSystemLanguage()" type="() -> Void">
+  Clears the user language override and reverts to system language.
+  
+  **Behavior:**
+  - Removes the override from UserDefaults
+  - Increments `updateTrigger` and sends `objectWillChange` notification
+  - App will use `systemLanguage` after this call
+</ParamField>
+
+<ParamField path="displayName(for:)" type="(String) -> String">
+  Returns the localized display name for a language code.
+  
+  **Parameters:**
+  - `languageCode` (String): The language code (e.g., `"en"`, `"ja"`)
+  
+  **Returns:**
+  - Localized name of the language, or uppercased language code as fallback
+  
+  **Example:**
+  ```swift
+  LanguageManager.shared.displayName(for: "ja") // Returns "日本語" on Japanese system
+  ```
+</ParamField>
+
+<ParamField path="localizedString(_:)" type="(String) -> String">
+  Looks up a localized string for the given key in the current language.
+  
+  **Parameters:**
+  - `key` (String): The localization key
+  
+  **Returns:**
+  - Localized string from the appropriate `.lproj` bundle
+  - Falls back to `NSLocalizedString` if bundle not found
+</ParamField>
+
+## Supported Languages
+
+The following language codes are supported:
+
+- `"en"` - English
+- `"es"` - Spanish
+- `"fr"` - French
+- `"ja"` - Japanese
+
+## Auto-Detection
+
+Language auto-detection works as follows:
+
+1. Reads `Locale.preferredLanguages` from the system
+2. Takes the first language and extracts the 2-character language code
+3. Checks if the code exists in `supportedLanguageCodes`
+4. Falls back to `"en"` if no match is found
+
+## Persistence
+
+User language preferences are stored in UserDefaults:
+
+- **Key**: `"userLanguageOverride"`
+- **Value**: Language code string (e.g., `"ja"`)
+- **Cleared**: When `resetToSystemLanguage()` is called
+
+## String Extension
+
+LanguageManager extends `String` with localization helpers:
+
+```swift
+extension String {
+    var localized: String
+    func localized(in language: String) -> String
+}
+```
+
+**Usage:**
+```swift
+"settings.title".localized // Uses current language
+"settings.title".localized(in: "ja") // Forces Japanese
+```
+
+## Example Usage
+
+```swift
+// Get the shared instance
+let manager = LanguageManager.shared
+
+// Check current language
+print(manager.currentLanguage) // "en"
+
+// Set user preference
+manager.setLanguage("ja")
+
+// Get all available languages
+for (code, name) in manager.availableLanguages {
+    print("\(code): \(name)")
+}
+
+// Reset to system default
+manager.resetToSystemLanguage()
+
+// Use localized strings
+let title = "app.title".localized
+```

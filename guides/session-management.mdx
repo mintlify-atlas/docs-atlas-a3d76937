@@ -1,0 +1,415 @@
+---
+title: Session Management
+description: How NotchTerminal persists and restores terminal sessions using SwiftData
+icon: floppy-disk
+---
+
+NotchTerminal uses **SwiftData** to persist terminal sessions across app launches, preserving your workspace state.
+
+<Note>
+Session restoration is currently **work in progress**. Core persistence is implemented, but automatic restore on launch is not yet enabled.
+</Note>
+
+---
+
+## What Gets Saved
+
+Each terminal session stores the following information:
+
+| Property | Type | Description |
+|----------|------|-------------|
+| **ID** | `UUID` | Unique session identifier (preserved across restarts) |
+| **Working Directory** | `String` | Current directory path when session was saved |
+| **Window Width** | `Double` | Terminal window width in pixels |
+| **Window Height** | `Double` | Terminal window height in pixels |
+| **Docked to Notch** | `Bool` | Whether window is minimized to notch |
+| **Display ID** | `String` | Last known display identifier (for multi-monitor setups) |
+| **Creation Timestamp** | `Date` | When the session was first created |
+
+### TerminalSession Model
+
+Defined in `NotchTerminal/Features/Persistence/TerminalSession.swift`:
+
+```swift
+@Model
+final class TerminalSession {
+    @Attribute(.unique) var id: UUID
+    var workingDirectory: String
+    var windowWidth: Double
+    var windowHeight: Double
+    var isDockedToNotch: Bool
+    var lastKnownDisplayID: String
+    var creationTimestamp: Date
+    
+    init(id: UUID = UUID(), 
+         workingDirectory: String = NSHomeDirectory(), 
+         windowWidth: Double = 640.0, 
+         windowHeight: Double = 400.0, 
+         isDockedToNotch: Bool = false, 
+         lastKnownDisplayID: String = "",
+         creationTimestamp: Date = Date()) {
+        self.id = id
+        self.workingDirectory = workingDirectory
+        self.windowWidth = windowWidth
+        self.windowHeight = windowHeight
+        self.isDockedToNotch = isDockedToNotch
+        self.lastKnownDisplayID = lastKnownDisplayID
+        self.creationTimestamp = creationTimestamp
+    }
+}
+```
+
+<Tip>
+The `@Attribute(.unique)` on `id` ensures each session is stored only once in the SwiftData store.
+</Tip>
+
+---
+
+## SwiftData Setup
+
+### Model Container Initialization
+
+The SwiftData container is created in `NotchTerminalApp.swift`:
+
+```swift
+// From NotchTerminalApp.swift:19-43
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var notchController: NotchOverlayController?
+    private var userDefaultsObserver: NSObjectProtocol?
+    private var modelContainer: ModelContainer?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        setupEditMenu()
+        applyDockIconPreference()
+        userDefaultsObserver = NotificationCenter.default.addObserver(
+            forName: UserDefaults.didChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.applyDockIconPreference()
+        }
+        
+        do {
+            modelContainer = try ModelContainer(for: TerminalSession.self)
+        } catch {
+            print("Failed to initialize SwiftData container: \(error)")
+        }
+        
+        notchController = NotchOverlayController(modelContext: modelContainer?.mainContext)
+        notchController?.start()
+    }
+}
+```
+
+<AccordionGroup>
+  <Accordion title="Why SwiftData?">
+    SwiftData provides:
+    
+    - **Type-safe persistence**: No manual SQL or Core Data setup
+    - **Automatic migrations**: Schema changes handled by the framework
+    - **iCloud sync ready**: Easy to add cloud sync in the future
+    - **SwiftUI integration**: Reactive updates with `@Query` and `@Model`
+  </Accordion>
+
+  <Accordion title="Where is data stored?">
+    SwiftData stores sessions in:
+    
+    ```
+    ~/Library/Containers/com.yourteam.NotchTerminal/Data/Library/Application Support/default.store
+    ```
+    
+    This file is managed automatically by the SwiftData framework.
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Session Capture
+
+Sessions are captured from active terminal windows using the `currentSessions()` method in `MetalBlackWindowsManager`:
+
+```swift
+// From MetalBlackWindow.swift:1019-1031
+func currentSessions() -> [TerminalSession] {
+    windows.values.map { instance in
+        TerminalSession(
+            id: instance.id,
+            workingDirectory: normalizedWorkingDirectory(instance.currentDirectory),
+            windowWidth: instance.expandedFrame.width,
+            windowHeight: instance.expandedFrame.height,
+            isDockedToNotch: instance.isMinimized,
+            lastKnownDisplayID: String(instance.displayID),
+            creationTimestamp: Date()
+        )
+    }
+}
+```
+
+### Working Directory Normalization
+
+The working directory is validated before saving:
+
+```swift
+// From MetalBlackWindow.swift:113-124
+private func normalizedWorkingDirectory(_ raw: String?) -> String {
+    let fallback = NSHomeDirectory()
+    let candidate = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !candidate.isEmpty, candidate.hasPrefix("/"), candidate != "/" else { return fallback }
+
+    var isDirectory: ObjCBool = false
+    guard FileManager.default.fileExists(atPath: candidate, isDirectory: &isDirectory),
+          isDirectory.boolValue else {
+        return fallback
+    }
+    return candidate
+}
+```
+
+This ensures:
+- Path is not empty
+- Path starts with `/` (absolute path)
+- Path is not the root directory
+- Path exists and is a directory
+
+<Warning>
+If validation fails, the session falls back to `NSHomeDirectory()` (typically `~/`).
+</Warning>
+
+---
+
+## Session Restoration (Work in Progress)
+
+While session data is captured and stored, **automatic restoration on app launch is not yet implemented**.
+
+### Current Behavior
+
+✅ **Working**:
+- Sessions are saved to SwiftData
+- Window geometry is preserved
+- Working directory is tracked
+- Display assignment is recorded
+
+❌ **Not Yet Implemented**:
+- Automatic restore on app launch
+- Restoring docked vs. expanded state
+- Reconnecting to running shell processes
+- Session history management (cleanup old sessions)
+
+### Planned Implementation
+
+The restoration flow will likely look like this:
+
+```swift
+// Pseudocode for future session restore
+func applicationDidFinishLaunching(_ notification: Notification) {
+    // ... existing setup ...
+    
+    if let context = modelContainer?.mainContext {
+        let descriptor = FetchDescriptor<TerminalSession>(
+            sortBy: [SortDescriptor(\.creationTimestamp, order: .reverse)]
+        )
+        
+        do {
+            let sessions = try context.fetch(descriptor)
+            for session in sessions {
+                notchController?.restoreSession(session)
+            }
+        } catch {
+            print("Failed to restore sessions: \(error)")
+        }
+    }
+}
+```
+
+<Tip>
+If you'd like to help implement session restoration, check the [GitHub repository](https://github.com/iDams/NotchTerminal) for open issues or discussion threads.
+</Tip>
+
+---
+
+## Multi-Display Support
+
+Sessions remember which display they were on using `lastKnownDisplayID`:
+
+```swift
+// From MetalBlackWindow.swift:1027
+lastKnownDisplayID: String(instance.displayID)
+```
+
+This allows NotchTerminal to:
+- Restore windows to the correct monitor
+- Handle display disconnection gracefully
+- Support multi-monitor workflows
+
+See `MetalBlackWindow.swift:334-356` for display reconciliation logic:
+
+```swift
+func reconcileDisplays() {
+    let screens = NSScreen.screens
+    let activeDisplayIDs = Set(screens.compactMap(displayID(for:)))
+    
+    guard let mainScreen = NSScreen.main ?? screens.first,
+          let mainDisplayID = displayID(for: mainScreen) else {
+        return
+    }
+
+    for (id, instance) in windows {
+        if activeDisplayIDs.contains(instance.originalDisplayID) {
+            // Return to the original monitor if we are currently orphaned
+            if instance.displayID != instance.originalDisplayID {
+                bringWindow(id: id, to: instance.originalDisplayID)
+            }
+        } else {
+            // Relocate to the main laptop screen if our current monitor is completely gone
+            if !activeDisplayIDs.contains(instance.displayID) {
+                bringWindow(id: id, to: mainDisplayID)
+            }
+        }
+    }
+}
+```
+
+---
+
+## Data Model Schema
+
+### TerminalSession Properties
+
+```swift
+@Model
+final class TerminalSession {
+    @Attribute(.unique) var id: UUID              // Primary key
+    var workingDirectory: String                  // Absolute path
+    var windowWidth: Double                       // Pixels (e.g., 740.0)
+    var windowHeight: Double                      // Pixels (e.g., 480.0)
+    var isDockedToNotch: Bool                     // Minimized state
+    var lastKnownDisplayID: String                // CGDirectDisplayID as string
+    var creationTimestamp: Date                   // ISO 8601 timestamp
+}
+```
+
+### Default Values
+
+| Property | Default Value |
+|----------|:-------------:|
+| `id` | `UUID()` (random) |
+| `workingDirectory` | `NSHomeDirectory()` (e.g., `/Users/username`) |
+| `windowWidth` | `640.0` |
+| `windowHeight` | `400.0` |
+| `isDockedToNotch` | `false` |
+| `lastKnownDisplayID` | `""` (empty string) |
+| `creationTimestamp` | `Date()` (now) |
+
+---
+
+## Storage Location
+
+SwiftData automatically manages the SQLite database:
+
+```
+~/Library/Containers/com.yourteam.NotchTerminal/
+└── Data/
+    └── Library/
+        └── Application Support/
+            ├── default.store           # Main database
+            ├── default.store-shm       # Shared memory file
+            └── default.store-wal       # Write-ahead log
+```
+
+<Note>
+Do not manually edit these files. Use SwiftData's `ModelContext` APIs to query and modify sessions.
+</Note>
+
+---
+
+## Querying Sessions (Advanced)
+
+For developers extending NotchTerminal, here's how to query sessions:
+
+```swift
+import SwiftData
+
+// Fetch all sessions
+let descriptor = FetchDescriptor<TerminalSession>(
+    sortBy: [SortDescriptor(\.creationTimestamp, order: .reverse)]
+)
+let sessions = try context.fetch(descriptor)
+
+// Find session by ID
+let predicate = #Predicate<TerminalSession> { session in
+    session.id == targetID
+}
+let descriptor = FetchDescriptor(predicate: predicate)
+let results = try context.fetch(descriptor)
+
+// Delete old sessions (older than 30 days)
+let cutoff = Date().addingTimeInterval(-30 * 24 * 60 * 60)
+let predicate = #Predicate<TerminalSession> { session in
+    session.creationTimestamp < cutoff
+}
+let descriptor = FetchDescriptor(predicate: predicate)
+let oldSessions = try context.fetch(descriptor)
+for session in oldSessions {
+    context.delete(session)
+}
+try context.save()
+```
+
+---
+
+## Future Enhancements
+
+Potential improvements to session management:
+
+- [ ] **Auto-restore on launch**: Reopen previous sessions
+- [ ] **Session history**: Browse and restore closed sessions
+- [ ] **iCloud sync**: Share sessions across devices
+- [ ] **Session snapshots**: Save named workspace configurations
+- [ ] **Process reconnection**: Attach to running shell processes (via `reptyr` or similar)
+- [ ] **Tab groups**: Organize sessions into collections
+
+<Card title="Contribute to Session Restore" icon="code-pull-request" href="https://github.com/iDams/NotchTerminal">
+  Help implement automatic session restoration by contributing to the NotchTerminal codebase.
+</Card>
+
+---
+
+## Troubleshooting
+
+### Sessions Not Saving
+
+**Symptom**: Terminal sessions are not persisted across app restarts.
+
+**Solution**:
+1. Check console logs for SwiftData errors: `Failed to initialize SwiftData container`
+2. Ensure app has write permissions to `~/Library/Containers/`
+3. Try resetting the SwiftData store (warning: deletes all sessions):
+   ```bash
+   rm -rf ~/Library/Containers/com.yourteam.NotchTerminal/Data/Library/Application\ Support/default.store*
+   ```
+
+### Working Directory Not Restoring
+
+**Symptom**: Restored sessions always start in home directory.
+
+**Solution**:
+- Ensure the saved directory still exists
+- Check that the path is absolute (starts with `/`)
+- Verify directory permissions (readable by your user)
+
+### Multi-Display Issues
+
+**Symptom**: Windows appear on wrong display after restore.
+
+**Solution**:
+- Disconnect/reconnect monitors to trigger display reconciliation
+- Check `lastKnownDisplayID` in the SwiftData store
+- Verify display IDs haven't changed (rare but possible after macOS updates)
+
+---
+
+## Related Documentation
+
+- [Settings Guide](/guides/settings) - Configure session behavior
+- [Keyboard Shortcuts](/guides/keyboard-shortcuts) - Close and minimize terminals
+- [API Reference](/api/notch-terminal-app) - `TerminalSession` model details (if available)

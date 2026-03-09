@@ -1,0 +1,264 @@
+---
+title: "Notch Overlay"
+description: "Interactive notch interface for terminal management"
+---
+
+## Overview
+
+The Notch Overlay is the heart of NotchTerminal, providing a sleek interface in your Mac's notch area for managing terminal windows. It automatically expands on hover and displays minimized terminal chips for quick access.
+
+## Expand-on-Hover Behavior
+
+The notch automatically expands when you move your cursor near it, revealing your terminal windows and controls.
+
+### Auto-Open Settings
+
+```swift
+@AppStorage(AppPreferences.Keys.autoOpenOnHover) 
+var autoOpenOnHover: Bool = AppPreferences.Defaults.autoOpenOnHover
+
+@AppStorage(AppPreferences.Keys.autoOpenOnHoverDelay) 
+var autoOpenOnHoverDelay: Double = AppPreferences.Defaults.autoOpenOnHoverDelay
+```
+
+**Default Values:**
+- `autoOpenOnHover`: `true`
+- `autoOpenOnHoverDelay`: `0.5` seconds (adjustable from 0.1 to 3.0 seconds)
+
+<Note>
+On MacBooks with a physical notch, there's a delay before expansion to prevent accidental triggers. The notch expands immediately on displays without a physical notch.
+</Note>
+
+### Preventing Auto-Close
+
+Keep the notch open while working with these settings:
+
+```swift
+@AppStorage(AppPreferences.Keys.lockWhileTyping) 
+var lockWhileTyping: Bool = AppPreferences.Defaults.lockWhileTyping
+
+@AppStorage(AppPreferences.Keys.preventCloseOnMouseLeave) 
+var preventCloseOnMouseLeave: Bool = AppPreferences.Defaults.preventCloseOnMouseLeave
+```
+
+- **Lock While Typing** (`lockWhileTyping`): Prevents the notch from collapsing when you're actively typing (1.5 second window)
+- **Prevent Close on Mouse Leave** (`preventCloseOnMouseLeave`): Keeps the notch expanded even when your cursor leaves the area
+
+## Minimized Terminal Chips
+
+When terminals are minimized, they appear as compact chips in the expanded notch overlay.
+
+### Chip Display Features
+
+- **App Icon**: Shows the current CLI tool icon (npm, git, opencode, etc.)
+- **Terminal Number**: Sequential numbering (1, 2, 3...)
+- **Visual States**:
+  - Minimized terminals: White background with 0.24 opacity
+  - Active (un-minimized) terminals: White border with glow effect
+  - Always-on-top terminals: Yellow accent overlay
+
+### Chip Interactions
+
+<Accordion title="Single Click">
+Restores the terminal window from the notch to its previous position.
+</Accordion>
+
+<Accordion title="Double Click">
+Brings the terminal to the current display (if it's on another screen).
+</Accordion>
+
+<Accordion title="Option + Click">
+Closes the terminal window.
+</Accordion>
+
+<Accordion title="Hover (1 second)">
+Displays a preview popover with the terminal's current content.
+</Accordion>
+
+### Close Button on Hover
+
+```swift
+@AppStorage(AppPreferences.Keys.showChipCloseButtonOnHover) 
+var showChipCloseButtonOnHover = AppPreferences.Defaults.showChipCloseButtonOnHover
+```
+
+When enabled, hovering over a chip reveals a close button (×) in the top-right corner for quick termination.
+
+## Quick Actions
+
+The expanded notch provides several quick action buttons:
+
+### New Terminal
+
+The **+** button creates a new terminal window on the current display:
+
+```swift
+Button(action: openBlackWindow) {
+    Image(systemName: "plus")
+        .font(.system(size: 14, weight: .bold))
+        .frame(width: 28, height: 28)
+        .background(Color.white.opacity(0.1), in: Circle())
+}
+```
+
+<Tip>
+The New button only appears when viewing terminals for the current display. Switch displays using the chevron arrows.
+</Tip>
+
+### Reorganize
+
+The **grid icon** (⋮⋮) reorganizes all visible terminal windows into an optimal tiled layout:
+
+```swift
+Button(action: reorganizeBlackWindows) {
+    Image(systemName: "square.grid.2x2.fill")
+        .font(.system(size: 12, weight: .semibold))
+}
+```
+
+Windows are arranged:
+1. Right-to-left, top-to-bottom flow
+2. Respects screen safe areas and margins
+3. Handles overflow with diagonal stacking
+
+### Bulk Operations Menu
+
+The **ellipsis menu** (⋯) provides bulk actions:
+
+- **Restore All**: Un-minimizes all terminals
+- **Minimize All**: Docks all terminals to the notch
+- **Close All on This Display**: Closes terminals on the current screen only
+- **Close All**: Closes all terminal windows (with confirmation if enabled)
+
+```swift
+@AppStorage(AppPreferences.Keys.confirmBeforeCloseAll) 
+var confirmBeforeCloseAll = AppPreferences.Defaults.confirmBeforeCloseAll
+```
+
+<Warning>
+"Close All" can be destructive. By default, a confirmation dialog appears before closing all terminals.
+</Warning>
+
+## Multi-Screen Support
+
+The notch overlay intelligently manages terminals across multiple displays.
+
+### Display Routing
+
+```swift
+// Each NotchViewModel tracks its own display
+@Published var ownDisplayID: CGDirectDisplayID = 0
+@Published var availableScreens: [CGDirectDisplayID] = []
+@Published var activeScreenIndex: Int = 0
+
+var activeDisplayID: CGDirectDisplayID? {
+    guard availableScreens.indices.contains(activeScreenIndex) else { return nil }
+    return availableScreens[activeScreenIndex]
+}
+
+var visibleTerminalItems: [TerminalWindowItem] {
+    guard let targetID = activeDisplayID else { return [] }
+    return terminalItems.filter { $0.displayID == targetID }
+}
+```
+
+### Screen Switching
+
+Use the **chevron arrows** (‹ ›) to switch between displays:
+
+- Left chevron: Previous display
+- Right chevron: Next display
+- Only visible when multiple displays are connected
+
+<Card title="Display Reconciliation" icon="display">
+When monitors are connected or disconnected, terminals automatically migrate:
+- Return to their original display if reconnected
+- Move to the main display if their current display is removed
+</Card>
+
+## Keyboard Shortcuts
+
+Global shortcuts work when any terminal is active:
+
+| Shortcut | Action |
+|----------|--------|
+| `⌘⌥K` | Close all terminals |
+| `⌘⌥M` | Minimize all terminals |
+| `⌘⌥R` | Restore all terminals |
+
+```swift
+private func handleGlobalShortcut(_ event: NSEvent) -> Bool {
+    guard event.modifierFlags.contains([.command, .option]) else { return false }
+    guard let key = event.charactersIgnoringModifiers?.lowercased() else { return false }
+    switch key {
+    case "k": blackWindowController.closeAllWindows()
+    case "m": blackWindowController.minimizeAllWindows()
+    case "r": blackWindowController.restoreAllWindows()
+    default: return false
+    }
+    return true
+}
+```
+
+## Haptic Feedback
+
+```swift
+@AppStorage(AppPreferences.Keys.hapticFeedback) 
+var hapticFeedback: Bool = AppPreferences.Defaults.hapticFeedback
+
+func triggerHaptic() {
+    guard hapticFeedback else { return }
+    NSHapticFeedbackManager.defaultPerformer.perform(
+        .alignment,
+        performanceTime: .default
+    )
+}
+```
+
+Provides subtle haptic feedback when the notch expands (if enabled, default: `true`).
+
+## Technical Details
+
+### Panel Configuration
+
+The notch uses an `NSPanel` with specific properties:
+
+```swift
+private func makePanel(model: NotchViewModel, displayID: CGDirectDisplayID) -> NSPanel {
+    let panel = NSPanel(
+        contentRect: .zero,
+        styleMask: [.borderless, .nonactivatingPanel],
+        backing: .buffered,
+        defer: false
+    )
+    panel.backgroundColor = .clear
+    panel.isOpaque = false
+    panel.hasShadow = false
+    panel.ignoresMouseEvents = false
+    panel.level = .popUpMenu
+    panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, 
+                                  .stationary, .transient]
+    return panel
+}
+```
+
+### Full-Screen Detection
+
+On displays **without a physical notch**, the overlay hides when a full-screen app is active:
+
+```swift
+private func updateFullScreenAndMenuStatus() {
+    // ... window list enumeration ...
+    let shouldHideForFullScreen = !model.hasPhysicalNotch && isCovered
+    if model.isFullScreenAppActive != shouldHideForFullScreen {
+        model.isFullScreenAppActive = shouldHideForFullScreen
+        if shouldHideForFullScreen && model.isExpanded {
+            model.isExpanded = false
+        }
+    }
+}
+```
+
+<Note>
+Physical notch displays always show the overlay, even in full-screen apps.
+</Note>

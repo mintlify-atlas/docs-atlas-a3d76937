@@ -1,0 +1,269 @@
+---
+title: Contributing Guidelines
+description: Learn how to contribute to NotchTerminal safely and effectively
+---
+
+Thank you for your interest in contributing to NotchTerminal! This guide outlines best practices for making changes.
+
+## Safe Change Guidelines
+
+Follow these principles when contributing:
+
+### Keep Changes Focused and Minimal
+
+- Make targeted, single-purpose changes
+- Avoid bundling unrelated improvements
+- Prefer small, reviewable pull requests
+- Document why the change is needed
+
+<Note>
+Focused changes are easier to review, test, and merge. Large refactors should be discussed first.
+</Note>
+
+### Never Commit Secrets or Personal Settings
+
+<Warning>
+Do **NOT** commit:
+- Secrets, keys, tokens, or API credentials
+- Personal Xcode signing settings (`DEVELOPMENT_TEAM`)
+- Personal planning documents or notes
+- Private configuration files
+</Warning>
+
+**Correct approach for signing**:
+
+Use `Config/Signing.local.xcconfig` for local-only signing overrides:
+
+```xcconfig Config/Signing.local.xcconfig
+CODE_SIGN_STYLE = Automatic
+DEVELOPMENT_TEAM = ABC123XYZ  # Your team ID only
+```
+
+This file is gitignored and won't be committed.
+
+### Localization Requirements
+
+Keep user-facing copy localized where appropriate:
+
+- Primary strings: `NotchTerminal/*/*.strings`
+- Localized resources: `*.lproj/Localizable.strings`
+- Existing languages: `en`, `es`, `fr`, `ja`
+
+See `LOCALIZATION.md` for details on the language system.
+
+<Note>
+If you add new user-facing strings, provide English first. Translations can follow in a separate PR.
+</Note>
+
+### Validate on Multiple Screen Types
+
+For UI or state changes, test on:
+
+1. **Notch screens**: MacBook Pro 14"/16" with physical notch
+2. **Non-notch screens**: MacBook Air, iMac, external displays
+
+**Critical areas**:
+- Notch detection logic
+- Expansion/collapse behavior
+- Fake notch glow rendering
+- Multi-display support
+
+## Development Workflow
+
+### 1. Set Up Your Environment
+
+```bash
+git clone https://github.com/username/NotchTerminal.git
+cd NotchTerminal
+cp Config/Signing.local.example.xcconfig Config/Signing.local.xcconfig
+# Edit Signing.local.xcconfig with your DEVELOPMENT_TEAM
+```
+
+### 2. Create a Feature Branch
+
+```bash
+git checkout -b feature/my-improvement
+```
+
+Use descriptive branch names:
+- `feature/add-keyboard-shortcuts`
+- `fix/notch-detection-on-m3`
+- `docs/update-architecture-guide`
+
+### 3. Make Your Changes
+
+Follow the [Architecture](/development/architecture) guide to understand the codebase.
+
+Key areas:
+
+<CardGroup cols={2}>
+  <Card title="Notch UI" icon="window-maximize">
+    `NotchTerminal/Features/Notch/`
+    
+    Overlay interface and expansion logic
+  </Card>
+  
+  <Card title="Terminal Windows" icon="terminal">
+    `NotchTerminal/Features/Windows/`
+    
+    Window management and lifecycle
+  </Card>
+  
+  <Card title="Metal Effects" icon="wand-magic-sparkles">
+    `NotchTerminal/Rendering/Metal/`
+    
+    Shaders and GPU rendering
+  </Card>
+  
+  <Card title="Persistence" icon="database">
+    `NotchTerminal/Features/Persistence/`
+    
+    SwiftData session models
+  </Card>
+</CardGroup>
+
+### 4. Test Your Changes
+
+<Steps>
+  <Step title="Build and run">
+    Press **Cmd+R** in Xcode to build and test locally.
+  </Step>
+  
+  <Step title="Test notch behavior">
+    - Hover to expand/collapse
+    - Create/minimize/restore terminals
+    - Test multi-display if available
+  </Step>
+  
+  <Step title="Test on non-notch displays">
+    If you only have a notch Mac, ask for testing help or use an external display.
+  </Step>
+  
+  <Step title="Check for regressions">
+    Ensure existing features still work:
+    - Terminal session lifecycle (open/minimize/restore/close)
+    - Settings changes
+    - Keyboard shortcuts
+    - Destructive action confirmations
+  </Step>
+</Steps>
+
+### 5. Commit Your Changes
+
+```bash
+git add .
+git commit -m "Add feature: brief description"
+```
+
+**Good commit messages**:
+- `Add keyboard shortcut for terminal reorganization`
+- `Fix notch detection on M3 MacBook Pro`
+- `Update Metal shader for aurora effect performance`
+
+**Bad commit messages**:
+- `Update`
+- `Fix bug`
+- `Changes`
+
+### 6. Push and Create Pull Request
+
+```bash
+git push origin feature/my-improvement
+```
+
+Open a pull request on GitHub with:
+
+- **Title**: Clear, concise description
+- **Description**: Explain what changed and why
+- **Screenshots/videos**: For UI changes, include before/after visuals
+- **Testing**: Note which screen types you tested on
+
+## Behavior Expectations
+
+Preserve these core behaviors when making changes:
+
+### Performance
+
+- **Fast interactions**: Keep notch interactions non-blocking (< 16ms)
+- **Smooth animations**: Maintain 60+ FPS for all transitions
+- **Low CPU usage**: Don't poll unnecessarily when idle
+
+### Multi-Display Support
+
+- Preserve multi-display behavior
+- Test with 1, 2, and 3+ displays if possible
+- Each display should have independent notch state
+
+### Session Lifecycle
+
+- Avoid regressions in terminal session lifecycle:
+  - Open new terminal
+  - Minimize to notch
+  - Restore from notch
+  - Close terminal
+- Ensure sessions save/restore correctly
+
+### Destructive Actions
+
+- Keep destructive actions confirmable when settings require it
+- Respect user preferences for "Don't ask again"
+- Provide clear warning messages
+
+## Code Style
+
+### Swift Conventions
+
+- Follow Swift 6 style with strict concurrency
+- Use `@MainActor` for UI classes
+- Prefer `async/await` over completion handlers
+- Use `weak self` in closures to avoid retain cycles
+
+### SwiftUI Best Practices
+
+- Use `@StateObject` for view models
+- Use `@EnvironmentObject` for shared state
+- Keep views small and composable
+- Extract complex views into separate files
+
+### Naming
+
+- Use descriptive names: `expandedTerminalControls` not `etc`
+- Bool properties: `isExpanded`, `hasPhysicalNotch`, `shouldAnimate`
+- Functions: verb phrases like `restoreWindow()`, `applyNotchVisibility()`
+
+## Pull Request Review
+
+Your PR will be reviewed for:
+
+1. **Correctness**: Does it solve the problem?
+2. **Safety**: No secrets, no breaking changes
+3. **Testing**: Validated on multiple screen types
+4. **Code quality**: Clean, readable, maintainable
+5. **Localization**: User-facing strings are localizable
+
+## GitHub Repository
+
+Contribute on GitHub:
+
+- **Repository**: [github.com/username/NotchTerminal](https://github.com/username/NotchTerminal)
+- **Issues**: Report bugs or request features
+- **Discussions**: Ask questions or propose ideas
+
+## Getting Help
+
+If you need assistance:
+
+1. Check [Architecture](/development/architecture) documentation
+2. Read existing code for examples
+3. Open a GitHub Discussion for questions
+4. Reference `AGENTS.md` and `README.md` in the source repo
+
+## License
+
+By contributing, you agree that your contributions will be licensed under the MIT License.
+
+See `LICENSE` in the repository for details.
+
+---
+
+Thank you for helping make NotchTerminal better!

@@ -1,0 +1,264 @@
+---
+title: "NotchOverlayController"
+description: "Manages notch overlay lifecycle, multi-display panels, and terminal window integration"
+---
+
+`NotchOverlayController` is the main coordinator for the notch overlay system. It creates and manages `NSPanel` instances for each display, handles mouse tracking, gesture detection, and integrates with `MetalBlackWindowsManager` for terminal windows.
+
+## Declaration
+
+```swift
+@MainActor
+final class NotchOverlayController
+```
+
+## Initialization
+
+```swift
+init(modelContext: ModelContext? = nil)
+```
+
+<ParamField path="modelContext" type="ModelContext?">
+  Optional SwiftData model context for session persistence. If provided, the controller will restore previous terminal sessions on start and save sessions on stop.
+</ParamField>
+
+## Lifecycle Methods
+
+### start()
+
+Starts the notch overlay system.
+
+```swift
+func start()
+```
+
+This method:
+- Configures `MetalBlackWindowsManager` callbacks for terminal item changes and command orb events
+- Rebuilds notch panels for all displays via `rebuildPanels()`
+- Starts full-screen app detection
+- Starts gesture monitoring for space switching
+- Starts mouse tracking loop
+- Registers notification observers for screen configuration changes
+- Restores terminal sessions from SwiftData if `modelContext` was provided
+
+### stop()
+
+Stops the notch overlay system and cleans up resources.
+
+```swift
+func stop()
+```
+
+This method:
+- Saves all terminal sessions to SwiftData
+- Invalidates the mouse tracking timer
+- Removes all event monitors (key, swipe, scroll)
+- Removes all notification observers
+- Cancels all pending work items (expand, shrink, close, session save, space switch)
+- Clears command orb queues and events
+- Closes all terminal windows via `blackWindowController.closeAllWindows()`
+
+## Multi-Display Panel Management
+
+The controller maintains a panel, hosting view, and view model for each connected display.
+
+### Private Properties
+
+<ResponseField name="panelsByDisplay" type="[CGDirectDisplayID: NSPanel]">
+  Maps each display ID to its notch panel
+</ResponseField>
+
+<ResponseField name="hostsByDisplay" type="[CGDirectDisplayID: PassthroughHostingView<AnyView>]">
+  Maps each display ID to its hosting view
+</ResponseField>
+
+<ResponseField name="modelsByDisplay" type="[CGDirectDisplayID: NotchViewModel]">
+  Maps each display ID to its NotchViewModel instance
+</ResponseField>
+
+## Terminal Window Integration
+
+### MetalBlackWindowsManager
+
+<ResponseField name="blackWindowController" type="MetalBlackWindowsManager">
+  The controller that manages all floating terminal windows
+</ResponseField>
+
+The controller sets up two key callbacks:
+
+```swift
+blackWindowController.onTerminalItemsChanged = { [weak self] items in
+    self?.applyTerminalItems(items)
+}
+
+blackWindowController.onCommandOrbEvent = { [weak self] event in
+    Task { @MainActor [weak self] in
+        self?.enqueueCommandOrbEvent(event)
+    }
+}
+```
+
+## Mouse Tracking
+
+The controller runs a high-frequency timer to track mouse position and update notch expansion state.
+
+### Tracking FPS
+
+The tracking frame rate adapts to the highest refresh rate display:
+
+```swift
+private func preferredTrackingFPS() -> Int {
+    let screenRates = NSScreen.screens.map { screen -> Int in
+        if #available(macOS 12.0, *) {
+            return max(30, screen.maximumFramesPerSecond)
+        }
+        return 60
+    }
+    let maxRate = screenRates.max() ?? 60
+    return min(max(maxRate, 30), 120)
+}
+```
+
+### Expansion Logic
+
+The `updateExpansionAndLayout()` method runs every frame to:
+- Check cursor position against notch activation rects
+- Respect `autoOpenOnHover` and `autoOpenOnHoverDelay` settings
+- Enforce `lockWhileTyping` and `preventCloseOnMouseLeave` preferences
+- Handle pinned expanded states and dock hover states
+- Schedule delayed expand/collapse with work items
+
+## Session Persistence
+
+### Restoring Sessions
+
+```swift
+private func restoreSessions()
+```
+
+Called during `start()`. Fetches all `TerminalSession` records from SwiftData and creates terminal windows for each, minimizing them to the notch if `isDockedToNotch` is true.
+
+### Saving Sessions
+
+```swift
+private func saveSessions()
+```
+
+Called during `stop()`. Deletes all existing `TerminalSession` records and inserts fresh records for all current terminal windows via `blackWindowController.currentSessions()`.
+
+## Gesture & Event Monitoring
+
+### Global Shortcuts
+
+<ResponseField name="Cmd+Opt+K" type="Keyboard Shortcut">
+  Close all terminals
+</ResponseField>
+
+<ResponseField name="Cmd+Opt+M" type="Keyboard Shortcut">
+  Minimize all terminals
+</ResponseField>
+
+<ResponseField name="Cmd+Opt+R" type="Keyboard Shortcut">
+  Restore all terminals
+</ResponseField>
+
+### Space Switching Detection
+
+The controller listens for horizontal scroll/swipe gestures to detect Mission Control space switches. When detected, it temporarily hides the notch overlay by setting `isSwitchingSpace = true` and `panel.alphaValue = 0` on all physical notch displays.
+
+```swift
+private func handlePotentialSpaceSwipe(_ event: NSEvent)
+private func scheduleSpaceSwitchReset(after delay: TimeInterval, displayIDs: [CGDirectDisplayID])
+```
+
+## Full-Screen App Detection
+
+The controller checks window bounds every ~1 second (at tracking FPS intervals) to detect full-screen apps:
+
+```swift
+private func updateFullScreenAndMenuStatus()
+private func windowBounds(_ windowBounds: CGRect, approximatelyMatchFullScreenDisplay displayBounds: CGRect) -> Bool
+```
+
+When a full-screen app is detected on a display with a fake notch, the notch is hidden by setting `isFullScreenAppActive = true` and `panel.alphaValue = 0`.
+
+## Screen Configuration Changes
+
+The controller observes:
+- `NSApplication.didChangeScreenParametersNotification`
+- `NSWindow.didChangeScreenNotification`
+- `UserDefaults.didChangeNotification`
+- `NSWorkspace.activeSpaceDidChangeNotification`
+
+When screens change, `rebuildPanels()` is called to reconcile the set of panels with the current display configuration.
+
+## Command Orb Event Queue
+
+The controller manages a per-display queue of command orb events:
+
+```swift
+private var commandOrbQueues: [CGDirectDisplayID: [TerminalCommandOrbEvent]]
+private func enqueueCommandOrbEvent(_ event: TerminalCommandOrbEvent)
+private func showNextCommandOrbEvent(on displayID: CGDirectDisplayID)
+```
+
+Transient events are queued and displayed sequentially with a duration-based dismiss timer. Persistent running events bypass the queue and set `model.activeCommandOrbEvent` directly.
+
+## Geometry & Layout
+
+### Panel Frame
+
+```swift
+private func frameForPanel(on screen: NSScreen, model: NotchViewModel) -> CGRect
+```
+
+Returns a static large frame (1100×160 with shadow padding) that accommodates the fully expanded notch. The actual visible notch shape is masked by SwiftUI.
+
+### Activation Rect
+
+```swift
+private func notchActivationRect(for screen: NSScreen, model: NotchViewModel) -> CGRect
+```
+
+Returns the screen-space rect where hovering triggers notch expansion. Smaller when collapsed, larger when expanded to prevent accidental collapse.
+
+### Notch Targets
+
+```swift
+private func notchTargets() -> [MetalBlackWindowsManager.NotchTarget]
+```
+
+Provides the list of notch anchor frames to `MetalBlackWindowsManager` for terminal window docking calculations.
+
+## Example: Starting and Stopping
+
+```swift
+import SwiftUI
+import SwiftData
+
+@main
+struct NotchTerminalApp: App {
+    @State private var overlayController: NotchOverlayController?
+    
+    var body: some Scene {
+        WindowGroup {
+            ContentView()
+                .onAppear {
+                    let context = /* ... your SwiftData ModelContext ... */
+                    let controller = NotchOverlayController(modelContext: context)
+                    controller.start()
+                    overlayController = controller
+                }
+                .onDisappear {
+                    overlayController?.stop()
+                    overlayController = nil
+                }
+        }
+    }
+}
+```
+
+## See Also
+
+- [NotchViewModel](/api/notch-view-model) — State management for the notch UI
+- [NotchCapsuleView](/api/notch-capsule-view) — SwiftUI view for the notch UI

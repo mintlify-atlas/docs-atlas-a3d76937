@@ -1,0 +1,499 @@
+---
+title: "Multi-Display Support"
+description: "Manage terminals across multiple monitors"
+---
+
+## Overview
+
+NotchTerminal provides comprehensive multi-display support, allowing you to enable/disable the notch per display, customize visual effects independently, and seamlessly move terminals between screens.
+
+## Per-Display Notch Control
+
+Each connected display can have the notch overlay enabled or disabled independently.
+
+### Enable/Disable API
+
+```swift
+static func isNotchEnabled(
+    for displayID: CGDirectDisplayID, 
+    in defaults: UserDefaults = .standard
+) -> Bool {
+    !disabledNotchDisplayIDs(in: defaults).contains(displayID)
+}
+
+static func setNotchEnabled(
+    _ isEnabled: Bool, 
+    for displayID: CGDirectDisplayID, 
+    in defaults: UserDefaults = .standard
+) {
+    var disabledIDs = disabledNotchDisplayIDs(in: defaults)
+    if isEnabled {
+        disabledIDs.remove(displayID)
+    } else {
+        disabledIDs.insert(displayID)
+    }
+    
+    let rawValue = disabledIDs
+        .map { String($0) }
+        .sorted()
+        .joined(separator: ",")
+    defaults.set(rawValue, forKey: Keys.disabledNotchDisplayIDs)
+}
+```
+
+**Storage Format:** Comma-separated list of disabled display IDs
+
+Example: `"12345,67890"` means displays 12345 and 67890 have the notch disabled.
+
+### Visibility Management
+
+The notch panel's visibility is controlled per display:
+
+```swift
+private func applyNotchVisibility(for displayID: CGDirectDisplayID) {
+    guard let panel = panelsByDisplay[displayID],
+          let model = modelsByDisplay[displayID] else { return }
+    
+    if AppPreferences.isNotchEnabled(for: displayID) {
+        panel.alphaValue = 1.0
+        panel.ignoresMouseEvents = false
+        panel.orderFrontRegardless()
+    } else {
+        model.isExpanded = false
+        panel.alphaValue = 0.0
+        panel.ignoresMouseEvents = true
+        panel.orderOut(nil)
+    }
+}
+```
+
+When disabled:
+- Panel becomes fully transparent (`alphaValue = 0.0`)
+- Mouse events are ignored
+- Panel is removed from screen order
+- Notch collapses if expanded
+
+## Per-Display Visual Effects
+
+Aurora backgrounds and themes can be customized per display.
+
+### Custom Override System
+
+```swift
+static func hasCustomAuroraOverride(
+    for displayID: CGDirectDisplayID
+) -> Bool {
+    customAuroraOverrideDisplayIDs().contains(displayID)
+}
+
+static func setCustomAuroraOverrideEnabled(
+    _ isEnabled: Bool, 
+    for displayID: CGDirectDisplayID
+) {
+    var overrideIDs = customAuroraOverrideDisplayIDs()
+    if isEnabled {
+        overrideIDs.insert(displayID)
+    } else {
+        overrideIDs.remove(displayID)
+        // Clean up per-display settings
+        var enabledMap = perDisplayBoolMap(forKey: Keys.auroraDisplayEnabledMap)
+        enabledMap.removeValue(forKey: String(displayID))
+        var themeMap = perDisplayStringMap(forKey: Keys.auroraDisplayThemeMap)
+        themeMap.removeValue(forKey: String(displayID))
+    }
+    
+    let rawValue = overrideIDs.map { String($0) }.sorted().joined(separator: ",")
+    defaults.set(rawValue, forKey: Keys.auroraDisplayOverrideIDs)
+}
+```
+
+### Aurora Background Override
+
+```swift
+static func auroraBackgroundEnabled(
+    for displayID: CGDirectDisplayID,
+    fallback: Bool
+) -> Bool {
+    guard hasCustomAuroraOverride(for: displayID) else { return fallback }
+    return perDisplayBoolMap(forKey: Keys.auroraDisplayEnabledMap)[String(displayID)] 
+           ?? fallback
+}
+
+static func setAuroraBackgroundEnabled(
+    _ isEnabled: Bool, 
+    for displayID: CGDirectDisplayID
+) {
+    var map = perDisplayBoolMap(forKey: Keys.auroraDisplayEnabledMap)
+    map[String(displayID)] = isEnabled
+    defaults.set(map, forKey: Keys.auroraDisplayEnabledMap)
+}
+```
+
+### Aurora Theme Override
+
+```swift
+static func auroraTheme(
+    for displayID: CGDirectDisplayID,
+    fallback: String
+) -> String {
+    guard hasCustomAuroraOverride(for: displayID) else { return fallback }
+    return perDisplayStringMap(forKey: Keys.auroraDisplayThemeMap)[String(displayID)] 
+           ?? fallback
+}
+
+static func setAuroraTheme(
+    _ rawValue: String, 
+    for displayID: CGDirectDisplayID
+) {
+    var map = perDisplayStringMap(forKey: Keys.auroraDisplayThemeMap)
+    map[String(displayID)] = rawValue
+    defaults.set(map, forKey: Keys.auroraDisplayThemeMap)
+}
+```
+
+### Usage in NotchCapsuleView
+
+```swift
+private var effectiveAuroraBackgroundEnabled: Bool {
+    _ = auroraDisplayOverrideIDsRaw  // Trigger recomputation
+    _ = auroraDisplayEnabledMapRaw
+    return AppPreferences.auroraBackgroundEnabled(
+        for: model.ownDisplayID,
+        fallback: model.auroraBackgroundEnabled
+    )
+}
+
+private var effectiveAuroraTheme: NotchViewModel.AuroraTheme {
+    _ = auroraDisplayOverrideIDsRaw  // Trigger recomputation
+    _ = auroraDisplayThemeMapRaw
+    let rawValue = AppPreferences.auroraTheme(
+        for: model.ownDisplayID,
+        fallback: model.auroraTheme.rawValue
+    )
+    return NotchViewModel.AuroraTheme(rawValue: rawValue) ?? model.auroraTheme
+}
+```
+
+<Note>
+The `@AppStorage` properties trigger SwiftUI recomputation when UserDefaults change, ensuring the UI updates immediately.
+</Note>
+
+## Display Reconciliation
+
+When monitors are connected or disconnected, NotchTerminal automatically reconciles terminal positions.
+
+### Reconciliation Logic
+
+```swift
+func reconcileDisplays() {
+    let screens = NSScreen.screens
+    let activeDisplayIDs = Set(screens.compactMap(displayID(for:)))
+    
+    guard let mainScreen = NSScreen.main ?? screens.first,
+          let mainDisplayID = displayID(for: mainScreen) else {
+        return
+    }
+    
+    for (id, instance) in windows {
+        if activeDisplayIDs.contains(instance.originalDisplayID) {
+            // Return to the original monitor if currently orphaned
+            if instance.displayID != instance.originalDisplayID {
+                bringWindow(id: id, to: instance.originalDisplayID)
+            }
+        } else {
+            // Relocate to main screen if current monitor is gone
+            if !activeDisplayIDs.contains(instance.displayID) {
+                bringWindow(id: id, to: mainDisplayID)
+            }
+        }
+    }
+}
+```
+
+### Reconciliation Scenarios
+
+<Accordion title="Monitor Disconnected">
+When a display is disconnected:
+
+1. All terminals on that display are moved to the main display
+2. Windows are centered on the main display's visible frame
+3. Original display ID is preserved for future reconnection
+</Accordion>
+
+<Accordion title="Monitor Reconnected">
+When a previously-used display reconnects:
+
+1. Terminals that originated on that display return to it
+2. Windows restore to their last positions on that display
+3. Minimized terminals remain docked to their current display
+</Accordion>
+
+<Accordion title="Display Configuration Changed">
+Triggered by:
+
+- `NSApplication.didChangeScreenParametersNotification`
+- `NSWindow.didChangeScreenNotification`
+- Display arrangement changes in System Preferences
+
+Response:
+- Rebuild notch panels for all displays
+- Reconcile terminal window positions
+- Restart mouse tracking at new refresh rates
+</Accordion>
+
+### Screen Configuration Change Handling
+
+```swift
+private func handleScreenConfigurationChange() {
+    DispatchQueue.main.async { [weak self] in
+        self?.rebuildPanels()
+        self?.blackWindowController.reconcileDisplays()
+        self?.restartMouseTrackingIfNeeded()
+    }
+}
+
+private func registerObservers() {
+    let names: [Notification.Name] = [
+        NSApplication.didChangeScreenParametersNotification,
+        NSWindow.didChangeScreenNotification,
+        UserDefaults.didChangeNotification
+    ]
+    
+    for name in names {
+        let token = center.addObserver(
+            forName: name, 
+            object: nil, 
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.handleScreenConfigurationChange()
+            }
+        }
+        observers.append(token)
+    }
+}
+```
+
+## Panel-Per-Display Architecture
+
+NotchTerminal maintains separate notch panels and view models for each display:
+
+```swift
+private var panelsByDisplay: [CGDirectDisplayID: NSPanel] = [:]
+private var hostsByDisplay: [CGDirectDisplayID: PassthroughHostingView<AnyView>] = [:]
+private var modelsByDisplay: [CGDirectDisplayID: NotchViewModel] = [:]
+
+private func rebuildPanels() {
+    let screens = NSScreen.screens
+    let sortedDisplays = screens.compactMap(displayID(for:))
+    let displayIDs = Set(sortedDisplays)
+    
+    // Remove panels for disconnected displays
+    for (displayID, panel) in panelsByDisplay where !displayIDs.contains(displayID) {
+        panel.orderOut(nil)
+        panelsByDisplay.removeValue(forKey: displayID)
+        hostsByDisplay.removeValue(forKey: displayID)
+        modelsByDisplay.removeValue(forKey: displayID)
+    }
+    
+    // Create or update panels for each display
+    for screen in screens {
+        guard let displayID = displayID(for: screen) else { continue }
+        
+        let hasNotch = detectNotch(on: screen)
+        let notchHeight = screen.safeAreaInsets.top
+        
+        let model = modelsByDisplay[displayID] ?? NotchViewModel()
+        model.hasPhysicalNotch = hasNotch
+        model.physicalNotchHeight = hasNotch ? max(notchHeight, 32) : 0
+        model.ownDisplayID = displayID
+        model.availableScreens = sortedDisplays
+        
+        modelsByDisplay[displayID] = model
+        
+        if panelsByDisplay[displayID] == nil {
+            let panel = makePanel(model: model, displayID: displayID)
+            panelsByDisplay[displayID] = panel
+            hostsByDisplay[displayID] = panel.contentView as? PassthroughHostingView
+        }
+        
+        applyNotchVisibility(for: displayID)
+    }
+}
+```
+
+### Physical Notch Detection
+
+```swift
+private func detectNotch(on screen: NSScreen) -> Bool {
+    guard #available(macOS 12.0, *) else { return false }
+    let left = screen.auxiliaryTopLeftArea ?? .zero
+    let right = screen.auxiliaryTopRightArea ?? .zero
+    let blockedWidth = screen.frame.width - left.width - right.width
+    return blockedWidth > 20 && min(left.height, right.height) > 0
+}
+```
+
+Detects physical notches by checking for blocked areas at the top of the screen.
+
+## Moving Terminals Between Displays
+
+### Manual Move
+
+From a terminal chip's context menu:
+
+```swift
+if model.ownDisplayID != item.displayID {
+    Button("Move to this Display", systemImage: "macwindow.badge.plus") {
+        bringBlackWindow(item.id)
+    }
+}
+```
+
+### Bring Window Implementation
+
+```swift
+func bringWindow(id: UUID, to displayID: CGDirectDisplayID) {
+    guard var instance = windows[id] else { return }
+    guard let targetScreen = screen(for: displayID) else { return }
+    
+    instance.displayID = displayID
+    instance.originalDisplayID = displayID
+    
+    let usable = targetScreen.visibleFrame
+    let currentSize = instance.panel.frame.size
+    let origin = CGPoint(
+        x: usable.midX - currentSize.width / 2,
+        y: usable.midY - currentSize.height / 2
+    )
+    let newFrame = CGRect(origin: origin, size: currentSize)
+    
+    instance.expandedFrame = newFrame
+    instance.isMinimized = false
+    instance.panel.setFrame(newFrame, display: true, animate: false)
+    instance.panel.makeKeyAndOrderFront(nil)
+    
+    windows[id] = instance
+    publishTerminalItems()
+}
+```
+
+**Behavior:**
+- Centers the window on the target display
+- Preserves window size
+- Updates both `displayID` and `originalDisplayID`
+- Un-minimizes if previously docked
+
+## Display-Aware Filtering
+
+Terminals are filtered by display in the notch overlay:
+
+```swift
+var visibleTerminalItems: [TerminalWindowItem] {
+    guard let targetID = activeDisplayID else { return [] }
+    return terminalItems.filter { $0.displayID == targetID }
+}
+```
+
+The **chevron arrows** switch between displays:
+
+```swift
+private func shiftActiveScreen(delta: Int) {
+    let targetIndex = model.activeScreenIndex + delta
+    guard targetIndex >= 0, 
+          targetIndex < model.availableScreens.count else { return }
+    withAnimation(.spring(response: 0.35, dampingFraction: 0.82)) {
+        model.activeScreenIndex = targetIndex
+    }
+}
+```
+
+<Tip>
+Each notch overlay defaults to showing terminals on its own display. Use the arrows to view and manage terminals on other screens.
+</Tip>
+
+## Per-Display Position Offsets
+
+Fine-tune notch position per display:
+
+```swift
+static func notchOffsetX(for displayID: CGDirectDisplayID) -> Double {
+    perDisplayDouble(for: displayID, key: Keys.notchDisplayOffsetX)
+}
+
+static func setNotchOffsetX(
+    _ value: Double, 
+    for displayID: CGDirectDisplayID
+) {
+    setPerDisplayDouble(value, for: displayID, key: Keys.notchDisplayOffsetX)
+}
+
+static func notchOffsetY(for displayID: CGDirectDisplayID) -> Double {
+    perDisplayDouble(for: displayID, key: Keys.notchDisplayOffsetY)
+}
+
+static func notchWidthAdjustment(for displayID: CGDirectDisplayID) -> Double {
+    perDisplayDouble(for: displayID, key: Keys.notchDisplayWidthAdjustment)
+}
+```
+
+### Usage in Layout
+
+```swift
+private func frameForPanel(on screen: NSScreen, model: NotchViewModel) -> CGRect {
+    let displayID = displayID(for: screen)
+    let horizontalOffset = displayID.map { 
+        CGFloat(AppPreferences.notchOffsetX(for: $0)) 
+    } ?? 0
+    let verticalOffset = displayID.map { 
+        CGFloat(AppPreferences.notchOffsetY(for: $0)) 
+    } ?? 0
+    let widthAdjustment = displayID.map { 
+        CGFloat(AppPreferences.notchWidthAdjustment(for: $0)) 
+    } ?? 0
+    
+    let visualOrigin = CGPoint(
+        x: screen.frame.midX - visualSize.width / 2.0 + horizontalOffset,
+        y: screen.frame.maxY - visualSize.height - topInset - verticalOffset
+    )
+    
+    // ...
+}
+```
+
+<Card title="Use Cases" icon="ruler-triangle">
+**Per-display offsets** are useful for:
+- Correcting misaligned notches on some displays
+- Adjusting for non-standard display configurations
+- Personal preference tweaks per monitor
+</Card>
+
+## Refresh Rate Adaptation
+
+NotchTerminal adapts to each display's refresh rate:
+
+```swift
+private func preferredTrackingFPS() -> Int {
+    let screenRates = NSScreen.screens.map { screen -> Int in
+        if #available(macOS 12.0, *) {
+            return max(30, screen.maximumFramesPerSecond)
+        }
+        return 60
+    }
+    let maxRate = screenRates.max() ?? 60
+    return min(max(maxRate, 30), 120)  // Bounded to 30-120 FPS
+}
+
+private func restartMouseTrackingIfNeeded() {
+    let newFPS = preferredTrackingFPS()
+    guard newFPS != trackingFPS else { return }
+    timer?.invalidate()
+    startMouseTracking()
+}
+```
+
+Mouse tracking uses the highest refresh rate among all connected displays (capped at 120 FPS).
+
+<Note>
+ProMotion displays (120Hz) get silky-smooth notch expansion and cursor tracking.
+</Note>

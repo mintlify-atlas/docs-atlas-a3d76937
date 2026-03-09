@@ -1,0 +1,218 @@
+---
+title: Installation
+description: Download, build, and set up NotchTerminal on your Mac
+---
+
+## System Requirements
+
+Before installing NotchTerminal, ensure your system meets these requirements:
+
+<CardGroup cols={2}>
+  <Card title="macOS Version" icon="apple">
+    macOS 14 (Sonoma) or later
+  </Card>
+  <Card title="Architecture" icon="microchip">
+    Apple Silicon or Intel
+  </Card>
+  <Card title="Shell" icon="terminal">
+    `/bin/zsh` (default on macOS)
+  </Card>
+  <Card title="Xcode (for building)" icon="hammer">
+    Xcode 16+ required for development
+  </Card>
+</CardGroup>
+
+<Note>
+  NotchTerminal defaults to `/bin/zsh`, which is available on a clean macOS install. No additional shell setup is required.
+</Note>
+
+## Download Options
+
+### Option 1: Pre-built Release (Coming Soon)
+
+Pre-built binaries will be available from GitHub Releases.
+
+<Warning>
+  Release builds are not yet available. Please build from source using the instructions below.
+</Warning>
+
+### Option 2: Build from Source
+
+Building from source gives you the latest features and allows you to customize NotchTerminal.
+
+## Building from Source
+
+Follow these steps to build NotchTerminal on your Mac:
+
+<Steps>
+  <Step title="Clone the repository">
+    Open Terminal and clone the NotchTerminal repository:
+
+    ```bash
+    git clone https://github.com/iDams/NotchTerminal.git
+    cd NotchTerminal
+    ```
+  </Step>
+
+  <Step title="Open the Xcode project">
+    Double-click `NotchTerminal.xcodeproj` or open it from the command line:
+
+    ```bash
+    open NotchTerminal.xcodeproj
+    ```
+
+    Xcode will open with the project loaded.
+  </Step>
+
+  <Step title="Select the NotchTerminal scheme">
+    In Xcode, select the **NotchTerminal** scheme from the scheme selector in the toolbar.
+
+    <img src="/images/xcode-scheme.png" alt="Select NotchTerminal scheme" />
+  </Step>
+
+  <Step title="Build and run">
+    Press `⌘R` or click the **Run** button to build and launch NotchTerminal.
+
+    The app will compile and launch automatically once the build completes.
+  </Step>
+</Steps>
+
+## Code Signing Setup
+
+If you encounter code signing errors, you'll need to configure local signing.
+
+<Note>
+  The repository does not commit a personal Apple `DEVELOPMENT_TEAM` to avoid conflicts between contributors.
+</Note>
+
+### Configure Local Signing
+
+<Steps>
+  <Step title="Copy the example config">
+    Navigate to the `Config` directory and copy the example signing configuration:
+
+    ```bash
+    cd Config
+    cp Signing.local.example.xcconfig Signing.local.xcconfig
+    ```
+  </Step>
+
+  <Step title="Add your Apple Developer Team ID">
+    Open `Config/Signing.local.xcconfig` in your text editor:
+
+    ```xcconfig Config/Signing.local.xcconfig
+    // Copy this file to Config/Signing.local.xcconfig and customize locally.
+    // Do not commit Signing.local.xcconfig.
+
+    CODE_SIGN_STYLE = Automatic
+    DEVELOPMENT_TEAM = YOURTEAMID
+    ```
+
+    Replace `YOURTEAMID` with your own Apple Developer team ID.
+
+    <Tip>
+      Find your Team ID in Xcode under **Preferences → Accounts → [Your Apple ID] → Manage Certificates**.
+    </Tip>
+  </Step>
+
+  <Step title="Keep the file local">
+    Ensure `Config/Signing.local.xcconfig` stays local and is **not** committed to version control.
+
+    This file is already listed in `.gitignore`, so it won't be tracked by Git.
+  </Step>
+</Steps>
+
+The shared `Config/Signing.xcconfig` includes your local file optionally:
+
+```xcconfig Config/Signing.xcconfig
+// Shared signing configuration for contributors.
+// Keep personal Apple team IDs out of version control.
+// Each developer can override locally via Signing.local.xcconfig.
+
+#include? "Signing.local.xcconfig"
+```
+
+## Project Structure
+
+Once you've cloned the repository, you'll see this structure:
+
+```
+NotchTerminal/
+├── NotchTerminal.xcodeproj       # Xcode project file
+├── NotchTerminal/
+│   ├── App/                      # App lifecycle & preferences
+│   ├── Features/
+│   │   ├── Notch/               # Notch overlay UI
+│   │   ├── Windows/             # Terminal window management
+│   │   └── Persistence/         # SwiftData models
+│   ├── Rendering/
+│   │   └── Metal/               # Metal shaders & renderers
+│   ├── Settings/                # Settings screens
+│   ├── Services/                # Shared services
+│   └── Assets.xcassets          # Icons & images
+├── Config/                      # Build configuration
+│   ├── Signing.xcconfig         # Shared signing config
+│   └── Signing.local.example.xcconfig
+└── vendor/SwiftTerm/            # Terminal emulation library
+```
+
+## Verify Installation
+
+After building NotchTerminal, verify it's working correctly:
+
+<Steps>
+  <Step title="Check the notch overlay">
+    Hover your mouse over the notch area (or top center of the screen on non-notch Macs). The notch should expand with quick action buttons.
+  </Step>
+
+  <Step title="Open a terminal window">
+    Click the **New** button in the expanded notch. A floating terminal window should appear.
+  </Step>
+
+  <Step title="Test basic commands">
+    Type a command like `ls` or `pwd` to verify the terminal is functioning.
+  </Step>
+</Steps>
+
+## Next Steps
+
+<CardGroup cols={2}>
+  <Card title="Quickstart Guide" icon="rocket" href="/quickstart">
+    Learn the basics and open your first terminal window
+  </Card>
+  <Card title="Keyboard Shortcuts" icon="keyboard" href="/guides/keyboard-shortcuts">
+    Master keyboard shortcuts for faster workflows
+  </Card>
+  <Card title="Settings Overview" icon="gear" href="/guides/settings">
+    Customize appearance, behavior, and effects
+  </Card>
+  <Card title="Contributing" icon="code-pull-request" href="/development/contributing">
+    Contribute to NotchTerminal development
+  </Card>
+</CardGroup>
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="Build fails with code signing error">
+    Follow the [Code Signing Setup](#code-signing-setup) instructions above to configure your Apple Developer Team ID.
+  </Accordion>
+
+  <Accordion title="Xcode version is too old">
+    NotchTerminal requires Xcode 16 or later. Update Xcode from the Mac App Store or download it from [developer.apple.com](https://developer.apple.com/download/).
+  </Accordion>
+
+  <Accordion title="Notch overlay doesn't appear">
+    - Check that NotchTerminal is running (look for the icon in the menu bar if dock icon is disabled)
+    - Verify System Settings → Privacy & Security → Accessibility permissions
+    - Try restarting the app
+  </Accordion>
+
+  <Accordion title="macOS version is too old">
+    NotchTerminal requires macOS 14 (Sonoma) or later due to SwiftUI and Metal dependencies. Consider upgrading your macOS version.
+  </Accordion>
+</AccordionGroup>
+
+<Tip>
+  For more build and development guidance, see the [Building Guide](/development/building) and [Architecture Overview](/development/architecture).
+</Tip>

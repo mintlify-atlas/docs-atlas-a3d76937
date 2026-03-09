@@ -1,0 +1,209 @@
+---
+title: Building from Source
+description: Set up your development environment and build NotchTerminal
+---
+
+This guide walks you through building NotchTerminal from source on macOS.
+
+## Requirements
+
+<CardGroup cols={2}>
+  <Card title="macOS 14+" icon="apple">
+    Sonoma or later required for SwiftUI and Metal features
+  </Card>
+  <Card title="Xcode 16+" icon="hammer">
+    Latest Xcode with Swift 6 support
+  </Card>
+</CardGroup>
+
+<Note>
+The app defaults to `/bin/zsh` which is available on a clean macOS install.
+</Note>
+
+## Build Process
+
+<Steps>
+  <Step title="Clone the repository">
+    Clone the NotchTerminal source code:
+    
+    ```bash
+    git clone https://github.com/username/NotchTerminal.git
+    cd NotchTerminal
+    ```
+  </Step>
+  
+  <Step title="Open in Xcode">
+    Open the Xcode project:
+    
+    ```bash
+    open NotchTerminal.xcodeproj
+    ```
+    
+    Or launch Xcode and open `NotchTerminal.xcodeproj` manually.
+  </Step>
+  
+  <Step title="Configure code signing (if needed)">
+    The repository does not commit personal Apple Developer team IDs. If you need local signing:
+    
+    1. Copy the example signing configuration:
+       ```bash
+       cp Config/Signing.local.example.xcconfig Config/Signing.local.xcconfig
+       ```
+    
+    2. Edit `Config/Signing.local.xcconfig` and replace `YOURTEAMID` with your Apple Developer team ID:
+       ```xcconfig
+       CODE_SIGN_STYLE = Automatic
+       DEVELOPMENT_TEAM = ABC123XYZ
+       ```
+    
+    3. Keep `Config/Signing.local.xcconfig` local only - it's already in `.gitignore`
+    
+    <Note>
+    The shared `Config/Signing.xcconfig` optionally includes `Signing.local.xcconfig`, allowing you to sign locally without modifying shared project settings.
+    </Note>
+    
+    <Warning>
+    Never commit `Config/Signing.local.xcconfig` or your `DEVELOPMENT_TEAM` ID to version control.
+    </Warning>
+  </Step>
+  
+  <Step title="Select the NotchTerminal scheme">
+    In Xcode:
+    
+    1. Click the scheme selector in the toolbar
+    2. Select **NotchTerminal** scheme
+    3. Choose your Mac as the run destination
+  </Step>
+  
+  <Step title="Build and run">
+    Press **Cmd+R** or click the Play button to build and run.
+    
+    The app will:
+    - Compile Swift sources
+    - Compile Metal shaders
+    - Link against frameworks
+    - Launch with the notch overlay visible
+  </Step>
+</Steps>
+
+## Build Configuration
+
+### Xcode Scheme
+
+The `NotchTerminal` scheme builds for macOS with:
+
+- **Target**: NotchTerminal.app
+- **Architectures**: Apple Silicon + Intel (Universal binary)
+- **Deployment Target**: macOS 14.0
+- **Build Configuration**: Debug (for development)
+
+### Code Signing Setup
+
+NotchTerminal uses a two-tier signing configuration:
+
+```
+Config/
+├── Signing.xcconfig              (shared, committed)
+└── Signing.local.xcconfig        (local, gitignored)
+```
+
+**Signing.xcconfig** (shared):
+```xcconfig
+// Shared signing settings
+#include? "Signing.local.xcconfig"
+```
+
+**Signing.local.example.xcconfig** (template):
+```xcconfig
+CODE_SIGN_STYLE = Automatic
+DEVELOPMENT_TEAM = YOURTEAMID
+```
+
+This design allows:
+- Collaborators to sign locally without touching shared settings
+- No accidental commits of personal team IDs
+- Easy onboarding with the example file
+
+## Project Structure
+
+After opening the project, you'll see:
+
+```
+NotchTerminal.xcodeproj/
+NotchTerminal/
+  ├── App/                    # App lifecycle
+  ├── Features/
+  │   ├── Notch/             # Notch overlay UI
+  │   ├── Windows/           # Terminal windows
+  │   └── Persistence/       # SwiftData models
+  ├── Rendering/
+  │   └── Metal/             # Metal shaders
+  ├── Settings/              # Settings screens
+  ├── Services/              # Utilities
+  ├── Resources/             # Assets, strings
+  └── Assets.xcassets/       # Icons, images
+vendor/
+  └── SwiftTerm/             # Terminal emulation
+Config/
+  ├── Signing.xcconfig
+  └── Signing.local.example.xcconfig
+```
+
+## Common Build Issues
+
+### Code Signing Error
+
+**Error**: "Signing for 'NotchTerminal' requires a development team"
+
+**Solution**: Follow Step 3 above to configure `Signing.local.xcconfig`
+
+### Metal Shader Compilation
+
+**Error**: Metal shader compilation failed
+
+**Solution**: Ensure you're using Xcode 16+ with Metal 3.0 support
+
+### SwiftData Model Changes
+
+If you modify `TerminalSession.swift`, you may need to delete the app container:
+
+```bash
+rm -rf ~/Library/Containers/com.marcoastorga.NotchTerminal/
+```
+
+## Development Tips
+
+### Live Debugging
+
+1. Set breakpoints in Xcode
+2. Run with **Cmd+R**
+3. Hover over notch to trigger expansion logic
+4. Check Xcode console for debug output
+
+### Metal Debugging
+
+Enable Metal Frame Capture:
+
+1. Xcode → Debug → Capture GPU Frame
+2. Interact with notch to trigger render
+3. Inspect shader execution in Metal Debugger
+
+### Hot Reload
+
+SwiftUI views support live preview in Xcode:
+
+1. Open `NotchCapsuleView.swift`
+2. Click "Resume" in Canvas
+3. Interact with preview
+
+<Warning>
+Metal effects won't render in SwiftUI previews - run the full app for visual effects.
+</Warning>
+
+## Next Steps
+
+Once you've built the app:
+
+- Read [Architecture](/development/architecture) to understand the codebase
+- Review [Contributing](/development/contributing) guidelines before making changes
+- Test on both notch and non-notch Macs

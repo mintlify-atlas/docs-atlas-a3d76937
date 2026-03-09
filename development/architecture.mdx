@@ -1,0 +1,375 @@
+---
+title: Architecture
+description: Understand the internal architecture and design of NotchTerminal
+---
+
+NotchTerminal is a native macOS app built with SwiftUI, AppKit, Metal, and SwiftData. This guide explains the core architectural components and how they work together.
+
+## Technology Stack
+
+- **Swift 6**: Modern Swift codebase with strict concurrency
+- **SwiftUI**: Primary UI framework
+- **AppKit**: Window management and low-level integration
+- **Metal**: GPU-accelerated visual effects
+- **SwiftData**: Session persistence
+- **SwiftTerm**: Vendored terminal emulation library
+
+## Project Structure
+
+The codebase is organized into feature-based modules:
+
+<CardGroup cols={2}>
+  <Card title="App" icon="rocket">
+    App lifecycle and preferences bootstrapping
+    
+    - `NotchTerminalApp.swift`: Main app entry point
+    - `AppDelegate.swift`: Application delegate
+    - `AppPreferences.swift`: User preferences
+  </Card>
+  
+  <Card title="Features/Notch" icon="window-maximize">
+    Notch overlay UI and interaction model
+    
+    - `NotchViewModel.swift`: State management
+    - `NotchOverlayController.swift`: Overlay controller
+    - `NotchCapsuleView.swift`: Main notch UI
+  </Card>
+  
+  <Card title="Features/Windows" icon="terminal">
+    Floating terminal windows and actions
+    
+    - `MetalBlackWindowsManager.swift`: Window orchestration
+    - `MetalBlackWindow.swift`: Terminal window panels
+    - `TerminalContainerBridge.swift`: Terminal integration
+  </Card>
+  
+  <Card title="Features/Persistence" icon="database">
+    SwiftData models for session storage
+    
+    - `TerminalSession.swift`: Session data model
+  </Card>
+  
+  <Card title="Rendering/Metal" icon="wand-magic-sparkles">
+    Metal shaders and rendering pipeline
+    
+    - `MetalEffectRenderer.swift`: Effect renderer
+    - `NotchTerminal.metal`: Shader code
+  </Card>
+  
+  <Card title="Settings" icon="gear">
+    Settings screens and custom UI components
+    
+    - Preferences UI
+    - Custom Zenith UI components
+  </Card>
+  
+  <Card title="Services" icon="screwdriver-wrench">
+    Shared services and utilities
+    
+    - Helper functions
+    - Shared utilities
+  </Card>
+  
+  <Card title="vendor/SwiftTerm" icon="code">
+    Vendored terminal emulation library
+    
+    - Terminal emulation (MIT licensed)
+  </Card>
+</CardGroup>
+
+## App Lifecycle
+
+The application initializes through a standard SwiftUI app structure with an AppKit delegate:
+
+```swift NotchTerminal/App/NotchTerminalApp.swift
+@main
+struct NotchTerminalApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
+    var body: some Scene {
+        Settings {
+            SettingsView()
+        }
+    }
+}
+```
+
+### AppDelegate Responsibilities
+
+The `AppDelegate` handles critical initialization:
+
+```swift NotchTerminal/App/NotchTerminalApp.swift
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var notchController: NotchOverlayController?
+    private var modelContainer: ModelContainer?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        setupEditMenu()
+        applyDockIconPreference()
+        
+        // Initialize SwiftData container
+        modelContainer = try ModelContainer(for: TerminalSession.self)
+        
+        // Start notch overlay
+        notchController = NotchOverlayController(modelContext: modelContainer?.mainContext)
+        notchController?.start()
+    }
+}
+```
+
+Key initialization steps:
+
+1. **Edit Menu Setup**: Manually provides Cmd+C/V/A for terminal views (required for LSUIElement apps)
+2. **Dock Icon Preference**: Toggles between `.regular` and `.accessory` activation policy
+3. **SwiftData Container**: Initializes persistence for `TerminalSession` models
+4. **Notch Controller**: Starts the overlay system
+
+## Notch System
+
+The notch system is the core UI component, managing the overlay interface across multiple displays.
+
+### NotchViewModel
+
+Manages state for the notch UI:
+
+```swift NotchTerminal/Features/Notch/NotchViewModel.swift
+final class NotchViewModel: ObservableObject {
+    @Published var isExpanded = false
+    @Published var terminalItems: [TerminalWindowItem] = []
+    
+    // Multi-screen routing
+    @Published var ownDisplayID: CGDirectDisplayID = 0
+    @Published var availableScreens: [CGDirectDisplayID] = []
+    @Published var activeScreenIndex: Int = 0
+    
+    // Physical notch detection
+    var hasPhysicalNotch = false
+    @Published var physicalNotchHeight: CGFloat = 38
+    
+    // Appearance preferences
+    @AppStorage(AppPreferences.Keys.fakeNotchGlowEnabled) 
+    var fakeNotchGlowEnabled: Bool
+    
+    @AppStorage(AppPreferences.Keys.auroraBackgroundEnabled) 
+    var auroraBackgroundEnabled: Bool
+}
+```
+
+### NotchOverlayController
+
+Orchestrates notch panels across multiple displays:
+
+```swift NotchTerminal/Features/Notch/NotchOverlayController.swift
+@MainActor
+final class NotchOverlayController {
+    private var panelsByDisplay: [CGDirectDisplayID: NSPanel] = [:]
+    private var modelsByDisplay: [CGDirectDisplayID: NotchViewModel] = [:]
+    private let blackWindowController = MetalBlackWindowsManager()
+    
+    func start() {
+        blackWindowController.onTerminalItemsChanged = { [weak self] items in
+            self?.applyTerminalItems(items)
+        }
+        rebuildPanels()
+        startMouseTracking()
+        startEventMonitoring()
+        registerObservers()
+        restoreSessions()
+    }
+}
+```
+
+Core responsibilities:
+
+- **Multi-display support**: Creates and manages one NSPanel per display
+- **Mouse tracking**: 60-120 FPS cursor tracking for hover detection
+- **Expansion logic**: Handles notch expand/collapse based on cursor position
+- **Session restoration**: Restores terminal sessions from SwiftData on launch
+- **Full-screen detection**: Hides fake notch when full-screen apps are active
+
+### NotchCapsuleView
+
+The main SwiftUI view for the notch interface:
+
+```swift NotchTerminal/Features/Notch/NotchCapsuleView.swift
+struct NotchCapsuleView: View {
+    @EnvironmentObject private var model: NotchViewModel
+    
+    var body: some View {
+        ZStack(alignment: .top) {
+            notchSurface
+        }
+        .mask(notchBackgroundMaskGroup)
+        .frame(
+            width: capsuleWidth,
+            height: model.isExpanded ? 160 : model.closedSize.height
+        )
+    }
+}
+```
+
+Features:
+
+- Smooth expansion animation with spring physics
+- Terminal chip display for minimized windows
+- Quick action buttons (New, Reorganize, Bulk actions, Settings)
+- Multi-display screen switcher
+
+## Window Management
+
+The `MetalBlackWindowsManager` orchestrates all terminal windows:
+
+```swift NotchTerminal/Features/Windows/MetalBlackWindow.swift
+@MainActor
+final class MetalBlackWindowsManager: NSObject, NSWindowDelegate {
+    struct NotchTarget {
+        let displayID: CGDirectDisplayID
+        let frame: CGRect
+    }
+    
+    private var windows: [UUID: WindowInstance] = [:]
+    
+    func createWindow(
+        displayID: CGDirectDisplayID,
+        anchorScreen: NSScreen?,
+        session: TerminalSession? = nil,
+        notchTargetsProvider: @escaping () -> [NotchTarget]
+    ) {
+        // Create terminal window...
+    }
+}
+```
+
+Key features:
+
+- **Window lifecycle**: Create, minimize, restore, close terminal windows
+- **Dock-to-notch**: Windows snap to notch when dragged nearby
+- **Always-on-top**: Toggle floating window behavior
+- **Compact mode**: Small 220x220 terminal mode
+- **Session tracking**: Reports window state to notch overlay
+
+## Metal Rendering Pipeline
+
+NotchTerminal uses Metal for GPU-accelerated visual effects.
+
+### MetalEffectRenderer
+
+The renderer manages Metal pipeline state and draws effects:
+
+```swift NotchTerminal/Rendering/Metal/MetalEffectRenderer.swift
+final class MetalEffectRenderer: NSObject, MTKViewDelegate {
+    private let fragmentFunctionName: String
+    private var commandQueue: MTLCommandQueue?
+    private var pipelineState: MTLRenderPipelineState?
+    var auroraTheme: NotchViewModel.AuroraTheme = .classic
+    var glowTheme: NotchViewModel.GlowTheme = .cyberpunk
+    
+    func draw(in view: MTKView) {
+        // Setup command buffer and encoder
+        let time = Float(CACurrentMediaTime() - start)
+        encoder.setFragmentBytes([time], length: MemoryLayout<Float>.size, index: 0)
+        
+        let colors = (fragmentFunctionName == "neonBorderFragment") 
+            ? getGlowColors(for: glowTheme) 
+            : getAuroraColors(for: auroraTheme)
+        
+        encoder.setFragmentBytes([colors], length: MemoryLayout<AuroraColors>.stride, index: 1)
+        encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
+    }
+}
+```
+
+### Shaders
+
+Metal shaders provide visual effects:
+
+```metal NotchTerminal/Rendering/Metal/NotchTerminal.metal
+fragment half4 notchFragment(VertexOut in [[stage_in]], 
+                             constant float &time [[buffer(0)]],
+                             constant AuroraColors &colors [[buffer(1)]]) {
+    float2 uv = in.uv;
+    float t = time * 0.15;
+    
+    // Wave calculations for aurora effect
+    float wave1 = sin((uv.x * 2.5) + t) * 0.5 + 0.5;
+    float wave2 = sin((uv.y * 3.0) - (t * 0.9)) * 0.5 + 0.5;
+    float wave3 = sin(((uv.x + uv.y) * 2.0) + (t * 1.4)) * 0.5 + 0.5;
+    
+    float aurora = (wave1 + wave2 + wave3) * 0.33;
+    
+    // Mix colors dynamically
+    float3 color = mix(colors.color1, colors.color2, aurora);
+    color = mix(color, colors.color3, wave3 * wave1);
+    
+    return half4(half3(color), half(alpha));
+}
+```
+
+Available effects:
+
+1. **Aurora Background** (`notchFragment`): Animated gradient waves in the notch
+2. **Fake Notch Glow** (`neonBorderFragment`): Neon border glow for non-notch displays
+3. **CRT Filter**: Terminal window CRT-style effect
+
+## SwiftData Persistence
+
+Terminal sessions are persisted using SwiftData:
+
+```swift NotchTerminal/Features/Persistence/TerminalSession.swift
+@Model
+final class TerminalSession {
+    @Attribute(.unique) var id: UUID
+    var workingDirectory: String
+    var windowWidth: Double
+    var windowHeight: Double
+    var isDockedToNotch: Bool
+    var lastKnownDisplayID: String
+    var creationTimestamp: Date
+}
+```
+
+Session lifecycle:
+
+1. **Save**: Sessions are saved when windows are created, minimized, or closed
+2. **Restore**: On app launch, `NotchOverlayController` fetches all sessions and recreates windows
+3. **Cleanup**: Old sessions are deleted before saving the current state
+
+<Note>
+Session restoration is a work-in-progress feature. Current implementation restores window geometry and display placement, but does not yet restore terminal buffer contents.
+</Note>
+
+## Behavior Expectations
+
+When making architectural changes, preserve these behaviors:
+
+- **Fast interactions**: Keep notch interactions non-blocking (< 16ms)
+- **Multi-display**: Support unlimited displays with independent notch states
+- **Session lifecycle**: Maintain open/minimize/restore/close state correctly
+- **Confirmable actions**: Respect settings for destructive action confirmations
+- **Notch detection**: Correctly detect physical notch vs. non-notch displays
+
+## Key Interactions
+
+### Mouse Tracking Flow
+
+1. Timer fires at 60-120 FPS (matches display refresh rate)
+2. `updateExpansionAndLayout()` checks cursor position
+3. Notch expands if cursor enters activation rect
+4. Notch collapses after delay when cursor leaves (unless typing or hovering preview)
+
+### Terminal Window Lifecycle
+
+1. User clicks "New" → `MetalBlackWindowsManager.createWindow()`
+2. Window appears on current display
+3. User drags near notch → snaps to notch and minimizes
+4. Minimized window appears as chip in notch overlay
+5. Click chip → window restores to previous position
+6. Close window → session saved to SwiftData
+
+### Multi-Display Support
+
+1. `NotchOverlayController` detects all `NSScreen.screens`
+2. Creates one `NSPanel` per display with unique `NotchViewModel`
+3. Terminal windows track their `displayID`
+4. Notch only shows terminals matching its own `displayID`
+5. Screen switcher chevrons navigate between displays

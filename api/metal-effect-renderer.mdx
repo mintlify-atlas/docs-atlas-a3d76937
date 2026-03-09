@@ -1,0 +1,228 @@
+---
+title: MetalEffectRenderer
+description: MTKViewDelegate for rendering visual effects in NotchTerminal
+---
+
+`MetalEffectRenderer` is a final class that implements `MTKViewDelegate` to render real-time visual effects using Metal. It powers the aurora backgrounds, window effects, and neon border glows in NotchTerminal.
+
+## Declaration
+
+```swift
+final class MetalEffectRenderer: NSObject, MTKViewDelegate
+```
+
+## Initialization
+
+### init(fragmentFunctionName:)
+
+Creates a new renderer with the specified fragment shader.
+
+```swift
+init(fragmentFunctionName: String)
+```
+
+<ParamField path="fragmentFunctionName" type="String" required>
+  The name of the Metal fragment function to use for rendering. Available options:
+  - `notchFragment` - Aurora wave effect for notch overlay
+  - `blackWindowFragment` - Subtle animated background for terminal windows
+  - `neonBorderFragment` - Animated glow border effect
+</ParamField>
+
+## Properties
+
+### fragmentFunctionName
+
+The name of the fragment shader function used for rendering.
+
+```swift
+private let fragmentFunctionName: String
+```
+
+### auroraTheme
+
+The active aurora color theme for `notchFragment` shader.
+
+```swift
+var auroraTheme: NotchViewModel.AuroraTheme = .classic
+```
+
+Available themes: `.classic`, `.neon`, `.sunset`, `.crimson`, `.matrix`
+
+### glowTheme
+
+The active glow color theme for `neonBorderFragment` shader.
+
+```swift
+var glowTheme: NotchViewModel.GlowTheme = .cyberpunk
+```
+
+Available themes: `.cyberpunk`, `.neonClassic`, `.fire`, `.plasma`, `.emerald`
+
+## Methods
+
+### configure(with:)
+
+Configures the Metal rendering pipeline with the provided MTKView.
+
+```swift
+func configure(with view: MTKView)
+```
+
+<ParamField path="view" type="MTKView" required>
+  The Metal view to configure for rendering
+</ParamField>
+
+This method:
+- Creates a command queue from the view's device
+- Loads the `notchVertex` vertex function and the specified fragment function from the default library
+- Configures a render pipeline descriptor with:
+  - Sample count matching the view
+  - Alpha blending enabled for transparency effects
+  - Source alpha and one-minus-source-alpha blend factors
+- Creates and stores the render pipeline state
+
+### draw(in:)
+
+Renders a single frame using the configured pipeline. Called automatically by MetalKit.
+
+```swift
+func draw(in view: MTKView)
+```
+
+<ParamField path="view" type="MTKView" required>
+  The Metal view to render into
+</ParamField>
+
+The rendering process:
+1. Obtains the current drawable and render pass descriptor
+2. Creates a command buffer and render encoder
+3. Binds the pipeline state
+4. Sets fragment shader inputs:
+   - `time` (Float) at buffer index 0 - elapsed time since renderer creation
+   - `colors` (AuroraColors) at buffer index 1 - theme colors from `getAuroraColors` or `getGlowColors`
+5. Draws a full-screen triangle strip (4 vertices)
+6. Presents the drawable
+
+### mtkView(_:drawableSizeWillChange:)
+
+Called when the view's drawable size changes. Currently a no-op.
+
+```swift
+func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize)
+```
+
+## Theme Mapping
+
+### AuroraColors
+
+A structure holding three RGB color vectors for shader color mixing.
+
+```swift
+private struct AuroraColors {
+    var color1: SIMD3<Float>
+    var color2: SIMD3<Float>
+    var color3: SIMD3<Float>
+}
+```
+
+Each color is a `SIMD3<Float>` representing RGB values in the range [0.0, 1.0].
+
+### getAuroraColors(for:)
+
+Maps an aurora theme to RGB color values.
+
+```swift
+private func getAuroraColors(for theme: NotchViewModel.AuroraTheme) -> AuroraColors
+```
+
+<ParamField path="theme" type="NotchViewModel.AuroraTheme" required>
+  The aurora theme to map
+</ParamField>
+
+**Theme Color Mappings:**
+
+- **classic**: Deep blues and purples
+  - color1: `SIMD3(0.15, 0.02, 0.40)` - dark purple
+  - color2: `SIMD3(0.00, 0.20, 0.50)` - midnight blue
+  - color3: `SIMD3(0.00, 0.40, 0.50)` - cyan blue
+
+- **neon**: Bright greens and cyans
+  - color1: `SIMD3(0.00, 0.50, 0.20)` - green
+  - color2: `SIMD3(0.00, 0.45, 0.60)` - cyan
+  - color3: `SIMD3(0.20, 0.80, 0.30)` - bright lime
+
+- **sunset**: Warm reds and oranges
+  - color1: `SIMD3(0.60, 0.10, 0.20)` - dark red
+  - color2: `SIMD3(0.70, 0.30, 0.00)` - orange
+  - color3: `SIMD3(0.80, 0.15, 0.40)` - pink red
+
+- **crimson**: Deep blood reds
+  - color1: `SIMD3(0.50, 0.00, 0.05)` - dark crimson
+  - color2: `SIMD3(0.30, 0.00, 0.00)` - very dark red
+  - color3: `SIMD3(0.80, 0.05, 0.10)` - bright red
+
+- **matrix**: Green on black
+  - color1: `SIMD3(0.00, 0.20, 0.00)` - dark green
+  - color2: `SIMD3(0.00, 0.40, 0.05)` - medium green
+  - color3: `SIMD3(0.10, 0.80, 0.10)` - bright matrix green
+
+### getGlowColors(for:)
+
+Maps a glow theme to RGB color values for border effects.
+
+```swift
+private func getGlowColors(for theme: NotchViewModel.GlowTheme) -> AuroraColors
+```
+
+<ParamField path="theme" type="NotchViewModel.GlowTheme" required>
+  The glow theme to map
+</ParamField>
+
+**Theme Color Mappings:**
+
+- **cyberpunk**: Pink and cyan
+  - color1: `SIMD3(1.0, 0.0, 0.5)` - magenta
+  - color2: `SIMD3(0.0, 0.8, 1.0)` - cyan
+
+- **neonClassic**: Red and blue
+  - color1: `SIMD3(1.0, 0.1, 0.1)` - bright red
+  - color2: `SIMD3(0.1, 0.2, 1.0)` - bright blue
+
+- **fire**: Orange and yellow
+  - color1: `SIMD3(1.0, 0.2, 0.0)` - orange
+  - color2: `SIMD3(1.0, 0.8, 0.1)` - yellow
+
+- **plasma**: Purple and cyan
+  - color1: `SIMD3(0.6, 0.1, 1.0)` - purple
+  - color2: `SIMD3(0.1, 0.5, 1.0)` - cyan
+
+- **emerald**: Green spectrum
+  - color1: `SIMD3(0.0, 0.8, 0.4)` - emerald green
+  - color2: `SIMD3(0.6, 1.0, 0.1)` - lime green
+
+<Note>
+  The third color (color3) for glow themes is always `SIMD3(0,0,0)` (black) and is unused by the `neonBorderFragment` shader.
+</Note>
+
+## Usage Example
+
+```swift
+import MetalKit
+
+// Create renderer for aurora effect
+let renderer = MetalEffectRenderer(fragmentFunctionName: "notchFragment")
+renderer.auroraTheme = .neon
+
+// Configure with Metal view
+let metalView = MTKView()
+metalView.device = MTLCreateSystemDefaultDevice()
+metalView.delegate = renderer
+renderer.configure(with: metalView)
+
+// The renderer will automatically draw frames via draw(in:)
+```
+
+## See Also
+
+- [Metal Shaders](/api/metal-shaders) - Fragment and vertex shader implementations
+- `MTKViewDelegate` - Apple's Metal view delegate protocol

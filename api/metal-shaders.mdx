@@ -1,0 +1,388 @@
+---
+title: Metal Shaders
+description: Metal shader functions for rendering visual effects in NotchTerminal
+---
+
+NotchTerminal uses custom Metal shaders to render real-time visual effects including aurora waves, window backgrounds, neon borders, and CRT filters. All shaders are defined in `NotchTerminal.metal`.
+
+## Structures
+
+### VertexOut
+
+Vertex shader output structure passed to fragment shaders.
+
+```metal
+struct VertexOut {
+    float4 position [[position]];
+    float2 uv;
+};
+```
+
+<ParamField path="position" type="float4">
+  Clip-space position with [[position]] attribute for rasterization
+</ParamField>
+
+<ParamField path="uv" type="float2">
+  Normalized UV coordinates in range [0.0, 1.0]
+</ParamField>
+
+### AuroraColors
+
+Color theme structure passed to fragment shaders via buffer binding.
+
+```metal
+struct AuroraColors {
+    float3 color1;
+    float3 color2;
+    float3 color3;
+};
+```
+
+<ParamField path="color1" type="float3">
+  First RGB color component (range [0.0, 1.0])
+</ParamField>
+
+<ParamField path="color2" type="float3">
+  Second RGB color component (range [0.0, 1.0])
+</ParamField>
+
+<ParamField path="color3" type="float3">
+  Third RGB color component (range [0.0, 1.0])
+</ParamField>
+
+## Vertex Shaders
+
+### notchVertex
+
+Generates a full-screen quad as a triangle strip without vertex buffers.
+
+```metal
+vertex VertexOut notchVertex(uint vertexID [[vertex_id]])
+```
+
+<ParamField path="vertexID" type="uint" required>
+  Vertex index (0-3) with [[vertex_id]] attribute
+</ParamField>
+
+**Returns:** `VertexOut` with clip-space position and UV coordinates
+
+**Implementation:**
+
+```metal
+vertex VertexOut notchVertex(uint vertexID [[vertex_id]]) {
+    constexpr float2 positions[4] = {
+        float2(-1.0, -1.0),
+        float2( 1.0, -1.0),
+        float2(-1.0,  1.0),
+        float2( 1.0,  1.0)
+    };
+
+    VertexOut out;
+    out.position = float4(positions[vertexID], 0.0, 1.0);
+    out.uv = positions[vertexID] * 0.5 + 0.5;
+    return out;
+}
+```
+
+The shader generates four vertices forming a triangle strip covering normalized device coordinates from (-1, -1) to (1, 1). UV coordinates are remapped from [-1, 1] to [0, 1].
+
+## Fragment Shaders
+
+### notchFragment
+
+Aurora wave effect with dynamic color mixing, animated waves, and vertical fade.
+
+```metal
+fragment half4 notchFragment(VertexOut in [[stage_in]], 
+                             constant float &time [[buffer(0)]],
+                             constant AuroraColors &colors [[buffer(1)]])
+```
+
+<ParamField path="in" type="VertexOut" required>
+  Vertex shader output with [[stage_in]] attribute
+</ParamField>
+
+<ParamField path="time" type="float" required>
+  Elapsed time in seconds, bound at [[buffer(0)]]
+</ParamField>
+
+<ParamField path="colors" type="AuroraColors" required>
+  Theme colors for wave mixing, bound at [[buffer(1)]]
+</ParamField>
+
+**Returns:** `half4` - RGBA color with alpha blending
+
+**Effect Details:**
+
+The shader creates an animated aurora effect through multiple layered techniques:
+
+1. **Time Scaling**: Slows animation to 15% speed for smooth, flowing motion
+   ```metal
+   float t = time * 0.15;
+   ```
+
+2. **Wave Calculations**: Three sine waves with different frequencies and phases
+   ```metal
+   float wave1 = sin((uv.x * 2.5) + t) * 0.5 + 0.5;
+   float wave2 = sin((uv.y * 3.0) - (t * 0.9)) * 0.5 + 0.5;
+   float wave3 = sin(((uv.x + uv.y) * 2.0) + (t * 1.4)) * 0.5 + 0.5;
+   
+   float aurora = (wave1 + wave2 + wave3) * 0.33;
+   ```
+   - `wave1`: Horizontal wave at 2.5x frequency
+   - `wave2`: Vertical wave at 3.0x frequency, reverse direction
+   - `wave3`: Diagonal wave at 2.0x frequency, faster time progression
+   - Averaged to produce smooth color mixing value
+
+3. **Glow Vignette**: Radial fade centered near the top
+   ```metal
+   float2 center = float2(0.5, 0.1); // Center at top
+   float d = distance(uv, center);
+   float glow = smoothstep(1.2, 0.0, d);
+   ```
+
+4. **Vertical Fade**: Forces pure black at the very top to blend with hardware notch
+   ```metal
+   float verticalFade = smoothstep(0.98, 0.60, uv.y);
+   glow *= verticalFade;
+   ```
+
+5. **Dynamic Color Mixing**: Blends three theme colors based on wave values
+   ```metal
+   float3 color = mix(colors.color1, colors.color2, aurora);
+   color = mix(color, colors.color3, wave3 * wave1);
+   ```
+
+6. **Fine Detail**: Adds subtle high-frequency noise
+   ```metal
+   color += 0.04 * sin((uv.x * 12.0) + (uv.y * 12.0) + (time * 1.5));
+   ```
+
+7. **Alpha Calculation**: Dynamic transparency based on aurora intensity and glow
+   ```metal
+   float alpha = clamp(aurora * glow * 1.5, 0.0, 0.75);
+   ```
+
+### blackWindowFragment
+
+Subtle animated background for terminal windows with wave distortion and vignette.
+
+```metal
+fragment half4 blackWindowFragment(VertexOut in [[stage_in]], 
+                                   constant float &time [[buffer(0)]])
+```
+
+<ParamField path="in" type="VertexOut" required>
+  Vertex shader output with [[stage_in]] attribute
+</ParamField>
+
+<ParamField path="time" type="float" required>
+  Elapsed time in seconds, bound at [[buffer(0)]]
+</ParamField>
+
+**Returns:** `half4` - Dark gray RGBA color with 0.85 alpha
+
+**Implementation:**
+
+```metal
+fragment half4 blackWindowFragment(VertexOut in [[stage_in]], constant float &time [[buffer(0)]]) {
+    float2 uv = in.uv;
+    float waveA = sin((uv.x * 8.0) + (time * 0.6));
+    float waveB = sin((uv.y * 10.0) - (time * 0.5));
+    float wave = (waveA + waveB) * 0.5;
+    float vignette = smoothstep(1.0, 0.15, distance(uv, float2(0.5, 0.5)));
+
+    float luma = 0.02 + (0.03 * vignette) + (0.01 * wave);
+    return half4(half3(luma), half(0.85));
+}
+```
+
+**Effect Details:**
+- Base luminance: 0.02 (very dark)
+- Vignette adds up to 0.03 brightness at center
+- Wave distortion adds up to 0.01 animated variation
+- Final range: approximately 0.02 to 0.06 luminance
+- Alpha: 0.85 for semi-transparent overlay
+
+### neonBorderFragment
+
+Animated glow border with flowing color gradients and pulse effect.
+
+```metal
+fragment half4 neonBorderFragment(VertexOut in [[stage_in]], 
+                                  constant float &time [[buffer(0)]],
+                                  constant AuroraColors &colors [[buffer(1)]])
+```
+
+<ParamField path="in" type="VertexOut" required>
+  Vertex shader output with [[stage_in]] attribute
+</ParamField>
+
+<ParamField path="time" type="float" required>
+  Elapsed time in seconds, bound at [[buffer(0)]]
+</ParamField>
+
+<ParamField path="colors" type="AuroraColors" required>
+  Theme colors for border glow, bound at [[buffer(1)]] (only color1 and color2 used)
+</ParamField>
+
+**Returns:** `half4` - Bright RGBA color with full alpha
+
+**Implementation:**
+
+```metal
+fragment half4 neonBorderFragment(VertexOut in [[stage_in]], 
+                                  constant float &time [[buffer(0)]],
+                                  constant AuroraColors &colors [[buffer(1)]]) {
+    float2 uv = in.uv;
+    
+    // Smooth, elegant sweeping flow
+    float t = time * 0.8;
+    
+    float flowMix = 0.5 + 0.5 * sin(uv.x * 3.1415 + t);
+    float flowMixY = 0.5 + 0.5 * cos(uv.y * 3.1415 - t * 0.5);
+    float colorMix = mix(flowMix, flowMixY, 0.5);
+    
+    float3 baseColor = mix(colors.color1, colors.color2, saturate(colorMix));
+    
+    float pulse = 0.8 + 0.2 * sin(time * 1.5);
+    float intensityFlow = 0.8 + 0.2 * sin((uv.x * 4.0) - (time * 2.0));
+    
+    float3 finalColor = baseColor * pulse * intensityFlow * 1.5;
+    
+    return half4(half3(finalColor), half(1.0));
+}
+```
+
+**Effect Details:**
+- **Horizontal flow**: Sine wave based on X coordinate, creates left-right color sweep
+- **Vertical flow**: Cosine wave based on Y coordinate, half speed, creates top-bottom variation
+- **Color mixing**: Blends horizontal and vertical flows, then mixes theme colors
+- **Pulse**: 0.8-1.0 range at 1.5 Hz for breathing effect
+- **Intensity flow**: 0.8-1.0 range wave traveling horizontally for shimmer
+- **Brightness boost**: 1.5x multiplier for vibrant glow
+- **Alpha**: Always 1.0 (fully opaque)
+
+## Stitchable Shaders
+
+### crtFilter
+
+SwiftUI stitchable shader for CRT monitor effect with curvature, scanlines, vignette, and noise.
+
+```metal
+[[ stitchable ]] half4 crtFilter(float2 position, half4 color, float2 size, float time)
+```
+
+<ParamField path="position" type="float2" required>
+  Pixel position in view coordinate space
+</ParamField>
+
+<ParamField path="color" type="half4" required>
+  Input pixel color from the layer being filtered
+</ParamField>
+
+<ParamField path="size" type="float2" required>
+  Size of the view in pixels
+</ParamField>
+
+<ParamField path="time" type="float" required>
+  Animation time for noise effect
+</ParamField>
+
+**Returns:** `half4` - Black with variable alpha for darkening overlay
+
+**Effect Details:**
+
+1. **Barrel Distortion (Curvature)**:
+   ```metal
+   float2 crt_uv = uv * 2.0 - 1.0;
+   float2 offset = crt_uv.yx / 8.0; 
+   float2 curved_uv = crt_uv + crt_uv * offset * offset;
+   
+   if (abs(curved_uv.x) > 1.0 || abs(curved_uv.y) > 1.0) {
+       return half4(0.0, 0.0, 0.0, 1.0); 
+   }
+   ```
+   - Maps UV to [-1, 1] range
+   - Applies quadratic distortion (1/8 strength)
+   - Renders solid black outside the curved "tube" boundary
+
+2. **Scanlines**:
+   ```metal
+   float scanline = sin(uv.y * size.y * 1.5) * 0.04;
+   ```
+   - Horizontal lines at 1.5x pixel frequency
+   - ±0.04 darkness variation
+
+3. **Vignette**:
+   ```metal
+   float vignette = distance(uv, float2(0.5, 0.5));
+   vignette = smoothstep(1.0, 0.2, vignette);
+   ```
+   - Radial distance from center
+   - Smoothstep fade from center (bright) to edges (dark)
+
+4. **Static Noise**:
+   ```metal
+   float noise = fract(sin(dot(uv, float2(12.9898, 78.233)) + time * 10.0) * 43758.5453) * 0.03;
+   ```
+   - Pseudo-random noise based on UV and time
+   - Animated at 10x time speed
+   - ±0.03 darkness variation
+
+5. **Composite Alpha**:
+   ```metal
+   float darkness = (1.0 - vignette) + scanline + noise;
+   return half4(0.0, 0.0, 0.0, clamp(half(darkness), 0.0h, 1.0h));
+   ```
+   - Combines all darkening effects into alpha channel
+   - Returns pure black RGB with variable alpha for overlay blending
+
+## Usage with MetalEffectRenderer
+
+```swift
+import MetalKit
+
+// Aurora effect in notch
+let auroraRenderer = MetalEffectRenderer(fragmentFunctionName: "notchFragment")
+auroraRenderer.auroraTheme = .neon
+auroraRenderer.configure(with: metalView)
+
+// Window background
+let windowRenderer = MetalEffectRenderer(fragmentFunctionName: "blackWindowFragment")
+windowRenderer.configure(with: windowMetalView)
+
+// Neon border glow
+let borderRenderer = MetalEffectRenderer(fragmentFunctionName: "neonBorderFragment")
+borderRenderer.glowTheme = .cyberpunk
+borderRenderer.configure(with: borderMetalView)
+```
+
+## Usage with SwiftUI
+
+```swift
+import SwiftUI
+
+struct CRTEffectView: View {
+    let startTime = Date()
+    
+    var body: some View {
+        TimelineView(.animation) { context in
+            content
+                .layerEffect(
+                    ShaderLibrary.crtFilter(
+                        .float2(viewSize),
+                        .float(context.date.timeIntervalSince(startTime))
+                    ),
+                    maxSampleOffset: .zero
+                )
+        }
+    }
+}
+```
+
+## See Also
+
+- [MetalEffectRenderer](/api/metal-effect-renderer) - The renderer class that uses these shaders
+- `MTKViewDelegate` - Apple's Metal view delegate protocol
+- `ShaderLibrary` - SwiftUI's shader library for stitchable shaders

@@ -1,0 +1,120 @@
+---
+title: "NotchTerminalApp"
+description: "Main app entry point and lifecycle management"
+---
+
+## Overview
+
+`NotchTerminalApp` is the main application structure annotated with `@main`, serving as the entry point for NotchTerminal. It uses SwiftUI's `App` protocol and delegates application lifecycle events to `AppDelegate`.
+
+## NotchTerminalApp
+
+```swift
+@main
+struct NotchTerminalApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
+
+    var body: some Scene {
+        Settings {
+            SettingsView()
+        }
+    }
+}
+```
+
+The app structure provides a Settings scene that displays the `SettingsView` when the user accesses preferences.
+
+### Properties
+
+<ParamField path="appDelegate" type="AppDelegate">
+  Application delegate adapter that handles lifecycle events and notch overlay initialization.
+</ParamField>
+
+---
+
+## AppDelegate
+
+```swift
+final class AppDelegate: NSObject, NSApplicationDelegate
+```
+
+The app delegate manages the application lifecycle, including:
+- Notch overlay controller initialization
+- SwiftData model container setup
+- Dock icon visibility preferences
+- Edit menu configuration for LSUIElement apps
+
+### Properties
+
+<ParamField path="notchController" type="NotchOverlayController?" default="nil">
+  Controller managing the notch overlay UI across all displays.
+</ParamField>
+
+<ParamField path="userDefaultsObserver" type="NSObjectProtocol?" default="nil">
+  Observer token for UserDefaults change notifications, used to monitor dock icon preference changes.
+</ParamField>
+
+<ParamField path="modelContainer" type="ModelContainer?" default="nil">
+  SwiftData container configured for `TerminalSession` persistence.
+</ParamField>
+
+### Methods
+
+#### applicationDidFinishLaunching
+
+```swift
+func applicationDidFinishLaunching(_ notification: Notification)
+```
+
+Called when the application finishes launching. Performs initialization:
+
+1. Sets up the Edit menu for copy/paste/select-all shortcuts
+2. Applies the initial dock icon preference
+3. Registers an observer for UserDefaults changes to update dock icon visibility
+4. Initializes the SwiftData `ModelContainer` for `TerminalSession`
+5. Creates and starts the `NotchOverlayController`
+
+<ParamField path="notification" type="Notification">
+  Notification object containing application launch information.
+</ParamField>
+
+#### applicationWillTerminate
+
+```swift
+func applicationWillTerminate(_ notification: Notification)
+```
+
+Called when the application is about to terminate. Performs cleanup:
+
+1. Stops the notch overlay controller
+2. Removes the UserDefaults observer
+
+<ParamField path="notification" type="Notification">
+  Notification object containing application termination information.
+</ParamField>
+
+#### setupEditMenu
+
+```swift
+private func setupEditMenu()
+```
+
+Manually creates an Edit menu with standard macOS text editing actions. Required because NotchTerminal runs as a `LSUIElement` (accessory app) and needs explicit menu setup for keyboard shortcuts like Cmd+C, Cmd+V, and Cmd+A to route correctly to the focused terminal view.
+
+Adds the following menu items:
+- Copy (Cmd+C)
+- Paste (Cmd+V)
+- Select All (Cmd+A)
+
+#### applyDockIconPreference
+
+```swift
+private func applyDockIconPreference()
+```
+
+Reads the dock icon visibility preference from UserDefaults and updates the app's activation policy accordingly:
+
+- When `showDockIcon` is `true`: sets activation policy to `.regular` (shows in Dock)
+- When `showDockIcon` is `false`: sets activation policy to `.accessory` (hides from Dock)
+
+This method is called both at launch and whenever UserDefaults change.

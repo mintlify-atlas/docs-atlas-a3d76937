@@ -1,0 +1,249 @@
+---
+title: Settings
+description: Configure NotchTerminal preferences including general behavior, appearance, and experimental features
+icon: gear
+---
+
+NotchTerminal provides comprehensive settings to customize your terminal experience. Access settings through the menu bar or with `⌘,`.
+
+## General Settings
+
+### Language
+
+Choose your preferred language or use system default.
+
+| Setting | Description | Default |
+|---------|-------------|:-------:|
+| **Use System Language** | Automatically detect language from macOS preferences | On |
+| **Manual Selection** | Override with English, Spanish, French, or Japanese | — |
+
+<Note>
+Language changes take effect immediately. See [Localization](/guides/localization) for details.
+</Note>
+
+### System Preferences
+
+| Setting | Description | Default |
+|---------|-------------|:-------:|
+| **Haptic Feedback** | Vibrate on notch interactions (requires compatible trackpad) | On |
+| **Show Dock Icon** | Display app icon in the Dock (may require restart) | Off |
+| **Show Experimental Settings** | Enable experimental features tab | Off |
+
+<Tip>
+Keep the Dock icon hidden to maximize screen real estate. Access NotchTerminal through the notch or menu bar.
+</Tip>
+
+### Automation
+
+Control how NotchTerminal responds to user interactions.
+
+| Setting | Description | Default |
+|---------|-------------|:-------:|
+| **Auto-open on Hover** | Expand notch when mouse hovers over it | On |
+| **Hover Delay** | Time before auto-opening (0.1–2.0s) | 0.5s |
+| **Lock While Typing** | Prevent notch from closing during active input | On |
+
+```swift
+// Default values from AppPreferences.swift
+static let autoOpenOnHover = true
+static let autoOpenOnHoverDelay: Double = 0.5
+static let lockWhileTyping = true
+```
+
+### Terminal Actions
+
+| Setting | Description | Default |
+|---------|-------------|:-------:|
+| **Show Close Button on Hover** | Display × button when hovering over terminal chips | On |
+| **Confirm Before Close All** | Ask for confirmation when closing multiple terminals | On |
+| **Close Action Mode** | Choose between "Close Window Only" or "Terminate Process and Close" | Terminate Process |
+
+<Warning>
+"Close Window Only" keeps background processes running. Use "Terminate Process and Close" to ensure clean shutdown.
+</Warning>
+
+---
+
+## Notch Settings
+
+Per-display configuration for notch geometry and visual effects.
+
+### Display Configuration
+
+Each connected display can be configured independently:
+
+- **Enable/Disable Notch** — Turn the notch overlay on or off per display
+- **Horizontal Offset** — Adjust notch position left/right (-160 to +160pt)
+- **Vertical Offset** — Adjust notch position up/down (-80 to +80pt)
+- **Width Adjustment** — Expand or shrink notch width (-120 to +120pt)
+
+### Custom Aurora Background
+
+Override global aurora settings for specific displays:
+
+1. Enable **Custom Background Override**
+2. Toggle **Aurora Background Enabled**
+3. Select a theme (Classic, Sunset, Ocean, Forest, etc.)
+
+<AccordionGroup>
+  <Accordion title="Physical Notch vs. Pill">
+    NotchTerminal detects display types automatically:
+    
+    - **Physical Notch**: MacBook Pro with notch (2021+)
+    - **Pill Display**: External monitors or non-notch MacBooks
+    
+    Settings are preserved per display ID.
+  </Accordion>
+
+  <Accordion title="Multi-Display Support">
+    Each display maintains independent settings:
+    
+    - Geometry offsets
+    - Aurora theme overrides
+    - Enable/disable state
+    
+    The main display is marked with "• Main" in settings.
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Appearance Settings
+
+### Geometry
+
+| Setting | Description | Range | Default |
+|---------|-------------|:-----:|:-------:|
+| **Content Padding** | Inner spacing around terminal content | 0–40pt | 30pt |
+
+### Terminal Defaults
+
+Set default dimensions for new terminal windows.
+
+| Setting | Range | Default |
+|---------|:-----:|:-------:|
+| **Default Width** | 400–1600px | 740px |
+| **Default Height** | 200–1000px | 480px |
+
+```swift
+// From AppPreferences.swift:59-60
+static let terminalDefaultWidth: Double = 740
+static let terminalDefaultHeight: Double = 480
+```
+
+### Effects
+
+| Setting | Description | Default |
+|---------|-------------|:-------:|
+| **Aurora Background** | Animated gradient effect behind notch | Off |
+| **Aurora Theme** | Choose visual style (Classic, Sunset, Ocean, Forest, Neon, Cyberpunk) | Classic |
+
+<Note>
+Aurora effects only appear on displays with physical notches. Use Experimental Settings for fake glow on non-notch displays.
+</Note>
+
+### Reset to Defaults
+
+Restore all appearance settings to factory values with one click.
+
+---
+
+## Experimental Settings
+
+<Warning>
+Experimental features may be unstable or incomplete. Enable at your own risk.
+</Warning>
+
+Unlock experimental settings by enabling **Show Experimental Settings** in General preferences.
+
+### Geometry
+
+Fine-tune notch dimensions on physical notch displays:
+
+| Setting | Range | Default |
+|---------|:-----:|:-------:|
+| **Notch Width Offset** | -80 to +80pt | -80pt |
+| **Notch Height Offset** | -48 to +48pt | -8pt |
+
+```swift
+// From AppPreferences.swift:45-46
+static let notchWidthOffset: Double = -80
+static let notchHeightOffset: Double = -8
+```
+
+### Docking
+
+| Setting | Description | Default |
+|---------|-------------|:-------:|
+| **Drag to Notch** | Minimize windows by dragging to notch area | Off |
+| **Docking Sensitivity** | Proximity detection radius (0–100pt) | 80pt |
+
+<Tip>
+Enable "Drag to Notch" for a macOS-like minimize animation when dragging terminal windows near the notch.
+</Tip>
+
+### Debug
+
+| Setting | Description | Default |
+|---------|-------------|:-------:|
+| **Hit Test Debug Overlay** | Visualize clickable regions for development | Off |
+
+### Startup Orb
+
+Configure the startup orb indicator position:
+
+- **Enable Startup Orb** — Show animated orb on app launch
+- **Pill Offset X/Y** — Position for non-notch displays
+- **Notch Offset X/Y** — Position for notch displays
+
+### Effects
+
+| Setting | Description | Default |
+|---------|-------------|:-------:|
+| **Fake Notch Glow** | Simulated glow effect for non-notch displays | Off |
+| **Fake Notch Glow Theme** | Visual style (Cyberpunk, etc.) | Cyberpunk |
+| **CRT Filter** | Retro CRT monitor visual effect | Off |
+
+---
+
+## About
+
+View app information and access external resources:
+
+- **Version Display** — Current app version and build number
+- **Check for Updates** — Launch Sparkle updater (if configured) or open releases page
+- **Release Notes** — View changelog on GitHub
+- **Website** — Visit project repository
+- **Donate** — Support development via Buy Me a Coffee
+- **Third-Party Notices** — View open source licenses (SwiftTerm, etc.)
+
+```swift
+// From AboutSettingsView.swift:9-11
+private let websiteURL = URL(string: "https://github.com/iDams/NotchTerminal")
+private let changelogURL = URL(string: "https://github.com/iDams/NotchTerminal/releases")
+private let donationURL = URL(string: "https://buymeacoffee.com/marcoastorj")
+```
+
+<Card title="Third-Party Licenses" icon="scale-balanced" href="https://github.com/iDams/NotchTerminal/blob/main/NotchTerminal/Resources/THIRD_PARTY_NOTICES.md">
+  NotchTerminal uses SwiftTerm (MIT License) for terminal emulation.
+</Card>
+
+---
+
+## Preference Storage
+
+All settings are stored in `UserDefaults` with keys defined in `AppPreferences.swift`:
+
+```swift
+enum Keys {
+    static let hapticFeedback = "hapticFeedback"
+    static let showDockIcon = "showDockIcon"
+    static let autoOpenOnHover = "autoOpenOnHover"
+    static let confirmBeforeCloseAll = "confirmBeforeCloseAll"
+    // ... and 30+ more keys
+}
+```
+
+<Tip>
+Settings persist across app launches. Some changes (like Dock icon visibility) may require restarting NotchTerminal.
+</Tip>

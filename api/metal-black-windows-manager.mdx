@@ -1,0 +1,324 @@
+---
+title: "MetalBlackWindowsManager"
+description: "Main window lifecycle manager for NotchTerminal floating terminal windows"
+---
+
+`MetalBlackWindowsManager` is the central class responsible for managing all terminal window instances in NotchTerminal. It handles window creation, lifecycle events (minimize, restore, close), multi-display coordination, notch-based docking animations, and terminal session persistence.
+
+## Class Declaration
+
+```swift
+@MainActor
+final class MetalBlackWindowsManager: NSObject, NSWindowDelegate
+```
+
+## Window Lifecycle Methods
+
+### createWindow
+
+Creates and displays a new terminal window instance.
+
+```swift
+func createWindow(
+    displayID: CGDirectDisplayID,
+    anchorScreen: NSScreen?,
+    session: TerminalSession? = nil,
+    notchTargetsProvider: @escaping () -> [NotchTarget]
+)
+```
+
+<ParamField path="displayID" type="CGDirectDisplayID" required>
+  Display identifier where the window should be created
+</ParamField>
+
+<ParamField path="anchorScreen" type="NSScreen?" required>
+  Screen object for positioning; falls back to main screen if nil
+</ParamField>
+
+<ParamField path="session" type="TerminalSession?" default="nil">
+  Optional persisted session data to restore window state (ID, size, working directory)
+</ParamField>
+
+<ParamField path="notchTargetsProvider" type="() -> [NotchTarget]" required>
+  Closure that provides current notch frame locations for docking animations
+</ParamField>
+
+### restoreWindow
+
+Restores a minimized window from the notch with animation.
+
+```swift
+func restoreWindow(id: UUID)
+```
+
+<ParamField path="id" type="UUID" required>
+  Unique identifier of the window to restore
+</ParamField>
+
+Animates the window from a thumbnail position in the notch to its previous expanded frame. Includes a 22pt gap below the notch to avoid visual collision.
+
+### minimizeWindow
+
+Minimizes a window to the notch with animation.
+
+```swift
+func minimizeWindow(id: UUID)
+```
+
+<ParamField path="id" type="UUID" required>
+  Unique identifier of the window to minimize
+</ParamField>
+
+Captures a preview snapshot and animates the window to a 54×54pt thumbnail in the notch.
+
+### closeWindow
+
+Closes a window and optionally terminates its terminal process.
+
+```swift
+func closeWindow(id: UUID, mode: CloseActionMode? = nil)
+```
+
+<ParamField path="id" type="UUID" required>
+  Unique identifier of the window to close
+</ParamField>
+
+<ParamField path="mode" type="CloseActionMode?" default="nil">
+  Controls whether to terminate the terminal process. Defaults to user preference if nil.
+</ParamField>
+
+### toggleAlwaysOnTopWindow
+
+Toggles the "always on top" state for a window.
+
+```swift
+func toggleAlwaysOnTopWindow(id: UUID)
+```
+
+<ParamField path="id" type="UUID" required>
+  Unique identifier of the window to toggle
+</ParamField>
+
+When enabled, sets window level to `.floating` and makes it appear above other windows and across all spaces.
+
+## Batch Operations
+
+### restoreAllWindows
+
+Restores all minimized windows.
+
+```swift
+func restoreAllWindows()
+```
+
+### minimizeAllWindows
+
+Minimizes all visible windows.
+
+```swift
+func minimizeAllWindows()
+```
+
+### closeAllWindows
+
+Closes all windows.
+
+```swift
+func closeAllWindows(mode: CloseActionMode? = nil)
+```
+
+<ParamField path="mode" type="CloseActionMode?" default="nil">
+  Controls whether to terminate terminal processes. Defaults to user preference if nil.
+</ParamField>
+
+Also available: `closeAllWindows(on:mode:)` to close all windows on a specific display.
+
+## Multi-Display Support
+
+### bringWindow
+
+Moves a window to a different display.
+
+```swift
+func bringWindow(id: UUID, to displayID: CGDirectDisplayID)
+```
+
+<ParamField path="id" type="UUID" required>
+  Unique identifier of the window to move
+</ParamField>
+
+<ParamField path="to" type="CGDirectDisplayID" required>
+  Target display identifier
+</ParamField>
+
+Centers the window on the target screen and updates both `displayID` and `originalDisplayID`.
+
+### reconcileDisplays
+
+Reconciles window positions when displays are connected or disconnected.
+
+```swift
+func reconcileDisplays()
+```
+
+Returns windows to their original display if it reconnects, or moves orphaned windows to the main laptop screen if their display is completely removed.
+
+### reorganizeVisibleWindows
+
+Re-tiles all visible windows on a display using a row-flow layout.
+
+```swift
+func reorganizeVisibleWindows(on displayID: CGDirectDisplayID, screen: NSScreen?)
+```
+
+<ParamField path="on" type="CGDirectDisplayID" required>
+  Display identifier where windows should be reorganized
+</ParamField>
+
+<ParamField path="screen" type="NSScreen?" required>
+  Screen object for layout bounds
+</ParamField>
+
+Arranges windows in rows from top-right to left, wrapping to the next row when needed. Overflow windows are stacked in a controlled diagonal pattern.
+
+## Types
+
+### CloseActionMode
+
+Defines how windows should be closed.
+
+```swift
+enum CloseActionMode: String {
+    case closeWindowOnly
+    case terminateProcessAndClose
+}
+```
+
+<ResponseField name="closeWindowOnly" type="String">
+  Close the window UI without terminating the underlying terminal process
+</ResponseField>
+
+<ResponseField name="terminateProcessAndClose" type="String">
+  Terminate the terminal process tree and close the window (default)
+</ResponseField>
+
+### NotchTarget
+
+Represents a notch location for docking animations.
+
+```swift
+struct NotchTarget {
+    let displayID: CGDirectDisplayID
+    let frame: CGRect
+}
+```
+
+<ResponseField name="displayID" type="CGDirectDisplayID">
+  Display where this notch exists
+</ResponseField>
+
+<ResponseField name="frame" type="CGRect">
+  Screen-space rectangle of the notch area (closed state)
+</ResponseField>
+
+### WindowInstance
+
+Private struct holding all state for a single terminal window.
+
+```swift
+private struct WindowInstance {
+    let id: UUID
+    var number: Int
+    var displayID: CGDirectDisplayID
+    var originalDisplayID: CGDirectDisplayID
+    let panel: NSPanel
+    let notchTargetsProvider: () -> [NotchTarget]
+    var displayTitle: String
+    var displayIcon: NSImage?
+    var isCompact: Bool
+    var isMinimized: Bool
+    var isAlwaysOnTop: Bool
+    var isMaximized: Bool
+    var preMaximizeFrame: CGRect?
+    var expandedFrame: CGRect
+    var terminalFontSize: CGFloat
+    var previewSnapshot: NSImage?
+    var isAnimatingMinimize: Bool
+    var currentDirectory: String
+    var preferMouseReporting: Bool
+}
+```
+
+Key fields:
+
+<ResponseField name="id" type="UUID">
+  Stable identifier for the window (persists across minimize/restore)
+</ResponseField>
+
+<ResponseField name="number" type="Int">
+  Sequential display number (1, 2, 3…); renumbered when windows close
+</ResponseField>
+
+<ResponseField name="displayID" type="CGDirectDisplayID">
+  Current display; changes temporarily during minimize to track notch location
+</ResponseField>
+
+<ResponseField name="originalDisplayID" type="CGDirectDisplayID">
+  The display where the window was originally created or explicitly moved to
+</ResponseField>
+
+<ResponseField name="expandedFrame" type="CGRect">
+  Frame to restore when un-minimizing or exiting compact mode
+</ResponseField>
+
+<ResponseField name="previewSnapshot" type="NSImage?">
+  Captured thumbnail shown in the notch when minimized
+</ResponseField>
+
+<ResponseField name="isAnimatingMinimize" type="Bool">
+  True during minimize/restore animation to prevent re-entrant operations
+</ResponseField>
+
+## Callbacks
+
+### onTerminalItemsChanged
+
+Invoked whenever the list of terminal windows changes.
+
+```swift
+var onTerminalItemsChanged: (([TerminalWindowItem]) -> Void)?
+```
+
+Provides an array of `TerminalWindowItem` display models, sorted by window number.
+
+### onCommandOrbEvent
+
+Invoked when a terminal command triggers an orb animation event.
+
+```swift
+var onCommandOrbEvent: ((TerminalCommandOrbEvent) -> Void)?
+```
+
+Used to coordinate visual feedback for recognized commands (e.g., git, npm, deployment tools).
+
+## Session Persistence
+
+### currentSessions
+
+Returns an array of `TerminalSession` objects representing all active windows for persistence.
+
+```swift
+func currentSessions() -> [TerminalSession]
+```
+
+Includes window ID, working directory, size, docked state, and display ID for restoration on app relaunch.
+
+## Implementation Notes
+
+- All methods must be called on the main actor
+- Window numbers are always sequential (1, 2, 3…) with no gaps
+- Drag-to-notch docking requires `experimentalDragToNotchEnabled` preference
+- Notch docking sensitivity is controlled by `notchDockingSensitivity` preference
+- Default window size is read from `terminalDefaultWidth` and `terminalDefaultHeight` preferences
+- Windows use borderless `NSPanel` with custom SwiftUI content and Metal rendering
+- Preview snapshots are captured as `NSImage` bitmaps from the content view

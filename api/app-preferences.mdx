@@ -1,0 +1,569 @@
+---
+title: "AppPreferences"
+description: "UserDefaults keys, default values, and preference access helpers"
+---
+
+## Overview
+
+`AppPreferences` is a utility enum that centralizes all UserDefaults keys, default values, and helper methods for reading and writing app preferences. It includes support for per-display settings, allowing different notch configurations across multiple monitors.
+
+```swift
+enum AppPreferences
+```
+
+---
+
+## Keys
+
+Static constants for all UserDefaults keys used throughout the app.
+
+```swift
+enum Keys {
+    static let disabledNotchDisplayIDs = "disabledNotchDisplayIDs"
+    static let notchDisplayOffsetX = "notchDisplayOffsetX"
+    static let notchDisplayOffsetY = "notchDisplayOffsetY"
+    static let notchDisplayWidthAdjustment = "notchDisplayWidthAdjustment"
+    static let auroraDisplayOverrideIDs = "auroraDisplayOverrideIDs"
+    static let auroraDisplayEnabledMap = "auroraDisplayEnabledMap"
+    static let auroraDisplayThemeMap = "auroraDisplayThemeMap"
+    static let contentPadding = "contentPadding"
+    static let notchWidthOffset = "notchWidthOffset"
+    static let notchHeightOffset = "notchHeightOffset"
+    static let fakeNotchGlowEnabled = "fakeNotchGlowEnabled"
+    static let fakeNotchGlowTheme = "fakeNotchGlowTheme"
+    static let auroraBackgroundEnabled = "auroraBackgroundEnabled"
+    static let auroraTheme = "auroraTheme"
+    static let showExperimentalSettings = "showExperimentalSettings"
+    static let hapticFeedback = "hapticFeedback"
+    static let showDockIcon = "showDockIcon"
+    static let autoOpenOnHover = "autoOpenOnHover"
+    static let autoOpenOnHoverDelay = "autoOpenOnHoverDelay"
+    static let lockWhileTyping = "lockWhileTyping"
+    static let preventCloseOnMouseLeave = "preventCloseOnMouseLeave"
+    static let showChipCloseButtonOnHover = "showChipCloseButtonOnHover"
+    static let confirmBeforeCloseAll = "confirmBeforeCloseAll"
+    static let closeActionMode = "closeActionMode"
+    static let terminalDefaultWidth = "terminalDefaultWidth"
+    static let terminalDefaultHeight = "terminalDefaultHeight"
+    static let notchDockingSensitivity = "notchDockingSensitivity"
+    static let experimentalDragToNotchEnabled = "experimentalDragToNotchEnabled"
+    static let experimentalStartupOrbEnabled = "experimentalStartupOrbEnabled"
+    static let startupOrbPillOffsetX = "startupOrbPillOffsetX"
+    static let startupOrbPillOffsetY = "startupOrbPillOffsetY"
+    static let startupOrbNotchOffsetX = "startupOrbNotchOffsetX"
+    static let startupOrbNotchOffsetY = "startupOrbNotchOffsetY"
+    static let hitTestDebugOverlayEnabled = "hitTestDebugOverlayEnabled"
+    static let enableCRTFilter = "enableCRTFilter"
+}
+```
+
+### Display Configuration
+
+<ParamField path="disabledNotchDisplayIDs" type="String">
+  Comma-separated list of display IDs where the notch overlay is disabled.
+</ParamField>
+
+<ParamField path="notchDisplayOffsetX" type="Dictionary">
+  Per-display horizontal offset adjustments for notch positioning.
+</ParamField>
+
+<ParamField path="notchDisplayOffsetY" type="Dictionary">
+  Per-display vertical offset adjustments for notch positioning.
+</ParamField>
+
+<ParamField path="notchDisplayWidthAdjustment" type="Dictionary">
+  Per-display width adjustments for the notch overlay.
+</ParamField>
+
+<ParamField path="auroraDisplayOverrideIDs" type="String">
+  Comma-separated list of display IDs with custom Aurora background settings.
+</ParamField>
+
+<ParamField path="auroraDisplayEnabledMap" type="Dictionary">
+  Per-display Aurora background enabled/disabled state.
+</ParamField>
+
+<ParamField path="auroraDisplayThemeMap" type="Dictionary">
+  Per-display Aurora theme selection.
+</ParamField>
+
+### Notch Appearance
+
+<ParamField path="contentPadding" type="Double">
+  Padding around content within the notch overlay.
+</ParamField>
+
+<ParamField path="notchWidthOffset" type="Double">
+  Global width adjustment for the notch overlay.
+</ParamField>
+
+<ParamField path="notchHeightOffset" type="Double">
+  Global height adjustment for the notch overlay.
+</ParamField>
+
+<ParamField path="fakeNotchGlowEnabled" type="Bool">
+  Whether to enable the fake notch glow effect on displays without a physical notch.
+</ParamField>
+
+<ParamField path="fakeNotchGlowTheme" type="String">
+  Theme selection for the fake notch glow effect.
+</ParamField>
+
+<ParamField path="auroraBackgroundEnabled" type="Bool">
+  Global Aurora background enabled/disabled state.
+</ParamField>
+
+<ParamField path="auroraTheme" type="String">
+  Global Aurora theme selection.
+</ParamField>
+
+### App Behavior
+
+<ParamField path="showExperimentalSettings" type="Bool">
+  Whether to show experimental settings in the preferences UI.
+</ParamField>
+
+<ParamField path="hapticFeedback" type="Bool">
+  Whether to enable haptic feedback for interactions.
+</ParamField>
+
+<ParamField path="showDockIcon" type="Bool">
+  Whether to show the app icon in the macOS Dock.
+</ParamField>
+
+<ParamField path="autoOpenOnHover" type="Bool">
+  Whether to automatically open the notch overlay when hovering over the notch area.
+</ParamField>
+
+<ParamField path="autoOpenOnHoverDelay" type="Double">
+  Delay in seconds before auto-opening on hover.
+</ParamField>
+
+<ParamField path="lockWhileTyping" type="Bool">
+  Whether to prevent the notch from closing while the user is typing.
+</ParamField>
+
+<ParamField path="preventCloseOnMouseLeave" type="Bool">
+  Whether to prevent the notch from closing when the mouse leaves the area.
+</ParamField>
+
+<ParamField path="showChipCloseButtonOnHover" type="Bool">
+  Whether to show close buttons on terminal session chips when hovering.
+</ParamField>
+
+<ParamField path="confirmBeforeCloseAll" type="Bool">
+  Whether to show a confirmation dialog before closing all terminal sessions.
+</ParamField>
+
+<ParamField path="closeActionMode" type="String">
+  Action to perform when closing a terminal (e.g., "terminateProcessAndClose").
+</ParamField>
+
+### Terminal Defaults
+
+<ParamField path="terminalDefaultWidth" type="Double">
+  Default width for new terminal windows.
+</ParamField>
+
+<ParamField path="terminalDefaultHeight" type="Double">
+  Default height for new terminal windows.
+</ParamField>
+
+<ParamField path="notchDockingSensitivity" type="Double">
+  Sensitivity for docking terminal windows to the notch.
+</ParamField>
+
+### Experimental Features
+
+<ParamField path="experimentalDragToNotchEnabled" type="Bool">
+  Whether to enable dragging terminal windows to the notch.
+</ParamField>
+
+<ParamField path="experimentalStartupOrbEnabled" type="Bool">
+  Whether to enable the startup orb animation.
+</ParamField>
+
+<ParamField path="startupOrbPillOffsetX" type="Double">
+  Horizontal offset for the startup orb in pill mode.
+</ParamField>
+
+<ParamField path="startupOrbPillOffsetY" type="Double">
+  Vertical offset for the startup orb in pill mode.
+</ParamField>
+
+<ParamField path="startupOrbNotchOffsetX" type="Double">
+  Horizontal offset for the startup orb in notch mode.
+</ParamField>
+
+<ParamField path="startupOrbNotchOffsetY" type="Double">
+  Vertical offset for the startup orb in notch mode.
+</ParamField>
+
+### Debug
+
+<ParamField path="hitTestDebugOverlayEnabled" type="Bool">
+  Whether to show hit test debug overlay.
+</ParamField>
+
+<ParamField path="enableCRTFilter" type="Bool">
+  Whether to enable the CRT filter effect for terminal rendering.
+</ParamField>
+
+---
+
+## Defaults
+
+Static constants defining default values for app preferences.
+
+```swift
+enum Defaults {
+    static let contentPadding: Double = 30
+    static let notchWidthOffset: Double = -80
+    static let notchHeightOffset: Double = -8
+    static let fakeNotchGlowEnabled = false
+    static let auroraBackgroundEnabled = false
+    static let showExperimentalSettings = false
+    static let hapticFeedback = true
+    static let showDockIcon = false
+    static let autoOpenOnHover = true
+    static let autoOpenOnHoverDelay: Double = 0.5
+    static let lockWhileTyping = true
+    static let preventCloseOnMouseLeave = false
+    static let showChipCloseButtonOnHover = true
+    static let confirmBeforeCloseAll = true
+    static let closeActionMode = "terminateProcessAndClose"
+    static let terminalDefaultWidth: Double = 740
+    static let terminalDefaultHeight: Double = 480
+    static let notchDockingSensitivity: Double = 80
+    static let experimentalDragToNotchEnabled = false
+    static let experimentalStartupOrbEnabled = false
+    static let startupOrbPillOffsetX: Double = 20
+    static let startupOrbPillOffsetY: Double = 0
+    static let startupOrbNotchOffsetX: Double = 9
+    static let startupOrbNotchOffsetY: Double = 4
+    static let hitTestDebugOverlayEnabled = false
+    static let enableCRTFilter = false
+}
+```
+
+---
+
+## Methods
+
+### Notch Enable/Disable
+
+#### disabledNotchDisplayIDs
+
+```swift
+static func disabledNotchDisplayIDs(in defaults: UserDefaults = .standard) -> Set<CGDirectDisplayID>
+```
+
+Returns the set of display IDs where the notch overlay is disabled.
+
+<ParamField path="defaults" type="UserDefaults" default=".standard">
+  UserDefaults instance to read from.
+</ParamField>
+
+<ResponseField name="return" type="Set<CGDirectDisplayID>">
+  Set of disabled display IDs.
+</ResponseField>
+
+#### isNotchEnabled
+
+```swift
+static func isNotchEnabled(for displayID: CGDirectDisplayID, in defaults: UserDefaults = .standard) -> Bool
+```
+
+Checks if the notch overlay is enabled for a specific display.
+
+<ParamField path="displayID" type="CGDirectDisplayID">
+  The display ID to check.
+</ParamField>
+
+<ParamField path="defaults" type="UserDefaults" default=".standard">
+  UserDefaults instance to read from.
+</ParamField>
+
+<ResponseField name="return" type="Bool">
+  `true` if the notch is enabled for the display, `false` otherwise.
+</ResponseField>
+
+#### setNotchEnabled
+
+```swift
+static func setNotchEnabled(_ isEnabled: Bool, for displayID: CGDirectDisplayID, in defaults: UserDefaults = .standard)
+```
+
+Enables or disables the notch overlay for a specific display.
+
+<ParamField path="isEnabled" type="Bool">
+  `true` to enable the notch, `false` to disable it.
+</ParamField>
+
+<ParamField path="displayID" type="CGDirectDisplayID">
+  The display ID to configure.
+</ParamField>
+
+<ParamField path="defaults" type="UserDefaults" default=".standard">
+  UserDefaults instance to write to.
+</ParamField>
+
+### Notch Position Adjustments
+
+#### notchOffsetX
+
+```swift
+static func notchOffsetX(for displayID: CGDirectDisplayID, in defaults: UserDefaults = .standard) -> Double
+```
+
+Returns the horizontal offset for the notch overlay on a specific display.
+
+<ParamField path="displayID" type="CGDirectDisplayID">
+  The display ID to query.
+</ParamField>
+
+<ParamField path="defaults" type="UserDefaults" default=".standard">
+  UserDefaults instance to read from.
+</ParamField>
+
+<ResponseField name="return" type="Double">
+  Horizontal offset in points (0 if not set).
+</ResponseField>
+
+#### setNotchOffsetX
+
+```swift
+static func setNotchOffsetX(_ value: Double, for displayID: CGDirectDisplayID, in defaults: UserDefaults = .standard)
+```
+
+Sets the horizontal offset for the notch overlay on a specific display.
+
+<ParamField path="value" type="Double">
+  Horizontal offset in points (values < 0.0001 are removed from storage).
+</ParamField>
+
+<ParamField path="displayID" type="CGDirectDisplayID">
+  The display ID to configure.
+</ParamField>
+
+<ParamField path="defaults" type="UserDefaults" default=".standard">
+  UserDefaults instance to write to.
+</ParamField>
+
+#### notchOffsetY
+
+```swift
+static func notchOffsetY(for displayID: CGDirectDisplayID, in defaults: UserDefaults = .standard) -> Double
+```
+
+Returns the vertical offset for the notch overlay on a specific display.
+
+<ParamField path="displayID" type="CGDirectDisplayID">
+  The display ID to query.
+</ParamField>
+
+<ParamField path="defaults" type="UserDefaults" default=".standard">
+  UserDefaults instance to read from.
+</ParamField>
+
+<ResponseField name="return" type="Double">
+  Vertical offset in points (0 if not set).
+</ResponseField>
+
+#### setNotchOffsetY
+
+```swift
+static func setNotchOffsetY(_ value: Double, for displayID: CGDirectDisplayID, in defaults: UserDefaults = .standard)
+```
+
+Sets the vertical offset for the notch overlay on a specific display.
+
+<ParamField path="value" type="Double">
+  Vertical offset in points (values < 0.0001 are removed from storage).
+</ParamField>
+
+<ParamField path="displayID" type="CGDirectDisplayID">
+  The display ID to configure.
+</ParamField>
+
+<ParamField path="defaults" type="UserDefaults" default=".standard">
+  UserDefaults instance to write to.
+</ParamField>
+
+#### notchWidthAdjustment
+
+```swift
+static func notchWidthAdjustment(for displayID: CGDirectDisplayID, in defaults: UserDefaults = .standard) -> Double
+```
+
+Returns the width adjustment for the notch overlay on a specific display.
+
+<ParamField path="displayID" type="CGDirectDisplayID">
+  The display ID to query.
+</ParamField>
+
+<ParamField path="defaults" type="UserDefaults" default=".standard">
+  UserDefaults instance to read from.
+</ParamField>
+
+<ResponseField name="return" type="Double">
+  Width adjustment in points (0 if not set).
+</ResponseField>
+
+#### setNotchWidthAdjustment
+
+```swift
+static func setNotchWidthAdjustment(_ value: Double, for displayID: CGDirectDisplayID, in defaults: UserDefaults = .standard)
+```
+
+Sets the width adjustment for the notch overlay on a specific display.
+
+<ParamField path="value" type="Double">
+  Width adjustment in points (values < 0.0001 are removed from storage).
+</ParamField>
+
+<ParamField path="displayID" type="CGDirectDisplayID">
+  The display ID to configure.
+</ParamField>
+
+<ParamField path="defaults" type="UserDefaults" default=".standard">
+  UserDefaults instance to write to.
+</ParamField>
+
+### Aurora Background Overrides
+
+#### hasCustomAuroraOverride
+
+```swift
+static func hasCustomAuroraOverride(for displayID: CGDirectDisplayID, in defaults: UserDefaults = .standard) -> Bool
+```
+
+Checks if a display has custom Aurora background settings that override the global defaults.
+
+<ParamField path="displayID" type="CGDirectDisplayID">
+  The display ID to check.
+</ParamField>
+
+<ParamField path="defaults" type="UserDefaults" default=".standard">
+  UserDefaults instance to read from.
+</ParamField>
+
+<ResponseField name="return" type="Bool">
+  `true` if the display has custom Aurora settings, `false` otherwise.
+</ResponseField>
+
+#### setCustomAuroraOverrideEnabled
+
+```swift
+static func setCustomAuroraOverrideEnabled(_ isEnabled: Bool, for displayID: CGDirectDisplayID, in defaults: UserDefaults = .standard)
+```
+
+Enables or disables custom Aurora background settings for a specific display. When disabled, also clears any existing per-display Aurora configuration.
+
+<ParamField path="isEnabled" type="Bool">
+  `true` to enable custom settings, `false` to use global defaults.
+</ParamField>
+
+<ParamField path="displayID" type="CGDirectDisplayID">
+  The display ID to configure.
+</ParamField>
+
+<ParamField path="defaults" type="UserDefaults" default=".standard">
+  UserDefaults instance to write to.
+</ParamField>
+
+#### auroraBackgroundEnabled
+
+```swift
+static func auroraBackgroundEnabled(
+    for displayID: CGDirectDisplayID,
+    fallback: Bool,
+    in defaults: UserDefaults = .standard
+) -> Bool
+```
+
+Returns whether the Aurora background is enabled for a specific display. If the display has custom settings, returns the per-display value; otherwise returns the fallback value.
+
+<ParamField path="displayID" type="CGDirectDisplayID">
+  The display ID to query.
+</ParamField>
+
+<ParamField path="fallback" type="Bool">
+  Value to return if the display has no custom override.
+</ParamField>
+
+<ParamField path="defaults" type="UserDefaults" default=".standard">
+  UserDefaults instance to read from.
+</ParamField>
+
+<ResponseField name="return" type="Bool">
+  `true` if Aurora background is enabled, `false` otherwise.
+</ResponseField>
+
+#### setAuroraBackgroundEnabled
+
+```swift
+static func setAuroraBackgroundEnabled(_ isEnabled: Bool, for displayID: CGDirectDisplayID, in defaults: UserDefaults = .standard)
+```
+
+Sets whether the Aurora background is enabled for a specific display.
+
+<ParamField path="isEnabled" type="Bool">
+  `true` to enable Aurora background, `false` to disable it.
+</ParamField>
+
+<ParamField path="displayID" type="CGDirectDisplayID">
+  The display ID to configure.
+</ParamField>
+
+<ParamField path="defaults" type="UserDefaults" default=".standard">
+  UserDefaults instance to write to.
+</ParamField>
+
+#### auroraTheme
+
+```swift
+static func auroraTheme(
+    for displayID: CGDirectDisplayID,
+    fallback: String,
+    in defaults: UserDefaults = .standard
+) -> String
+```
+
+Returns the Aurora theme for a specific display. If the display has custom settings, returns the per-display theme; otherwise returns the fallback theme.
+
+<ParamField path="displayID" type="CGDirectDisplayID">
+  The display ID to query.
+</ParamField>
+
+<ParamField path="fallback" type="String">
+  Theme to return if the display has no custom override.
+</ParamField>
+
+<ParamField path="defaults" type="UserDefaults" default=".standard">
+  UserDefaults instance to read from.
+</ParamField>
+
+<ResponseField name="return" type="String">
+  Aurora theme identifier.
+</ResponseField>
+
+#### setAuroraTheme
+
+```swift
+static func setAuroraTheme(_ rawValue: String, for displayID: CGDirectDisplayID, in defaults: UserDefaults = .standard)
+```
+
+Sets the Aurora theme for a specific display.
+
+<ParamField path="rawValue" type="String">
+  Aurora theme identifier.
+</ParamField>
+
+<ParamField path="displayID" type="CGDirectDisplayID">
+  The display ID to configure.
+</ParamField>
+
+<ParamField path="defaults" type="UserDefaults" default=".standard">
+  UserDefaults instance to write to.
+</ParamField>

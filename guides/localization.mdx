@@ -1,0 +1,378 @@
+---
+title: Localization
+description: Language support, system auto-detection, and how to contribute translations to NotchTerminal
+icon: globe
+---
+
+NotchTerminal supports multiple languages with automatic system detection and manual override capabilities.
+
+## Supported Languages
+
+NotchTerminal currently supports four languages:
+
+| Language | Code | Status |
+|----------|:----:|:------:|
+| **English** | `en` | Default |
+| **Spanish** | `es` | ✅ Complete |
+| **French** | `fr` | ✅ Complete |
+| **Japanese** | `ja` | ✅ Complete |
+
+```swift
+// From LanguageManager.swift:9
+private let supportedLanguageCodes = ["en", "es", "fr", "ja"]
+```
+
+---
+
+## How Language Detection Works
+
+### 1. System Auto-Detection
+
+By default, NotchTerminal automatically detects your system language:
+
+```swift
+// From LanguageManager.swift:23-30
+var systemLanguage: String {
+    let preferredLanguages = Locale.preferredLanguages
+    guard let firstLanguage = preferredLanguages.first else {
+        return "en"
+    }
+    let languageCode = String(firstLanguage.prefix(2))
+    return supportedLanguageCodes.contains(languageCode) ? languageCode : "en"
+}
+```
+
+<AccordionGroup>
+  <Accordion title="Detection Flow">
+    1. Read `Locale.preferredLanguages` from macOS
+    2. Extract first two characters (language code)
+    3. Check if language is supported
+    4. Fall back to English (`en`) if unsupported
+  </Accordion>
+
+  <Accordion title="Example Behavior">
+    | System Language | Detected Code | Result |
+    |-----------------|:-------------:|--------|
+    | English (US) | `en` | English |
+    | Spanish (Spain) | `es` | Spanish |
+    | French (Canada) | `fr` | French |
+    | Japanese | `ja` | Japanese |
+    | German | `de` | English (fallback) |
+    | Portuguese | `pt` | English (fallback) |
+  </Accordion>
+</AccordionGroup>
+
+### 2. Manual Language Override
+
+Users can override the system language in **Settings → General → Language**:
+
+```swift
+// From LanguageManager.swift:16-21
+var currentLanguage: String {
+    if let userOverride = UserDefaults.standard.string(forKey: userOverrideKey) {
+        return userOverride
+    }
+    return systemLanguage
+}
+```
+
+The user's selection is stored in `UserDefaults` with key `userLanguageOverride`.
+
+<Tip>
+Enable **Use System Language** to automatically switch when you change your macOS language.
+</Tip>
+
+---
+
+## Architecture
+
+### LanguageManager
+
+The `LanguageManager` class (`NotchTerminal/Services/LanguageManager.swift`) handles all localization logic:
+
+```swift
+@Observable
+@MainActor
+final class LanguageManager: ObservableObject {
+    static let shared = LanguageManager()
+    
+    private let userOverrideKey = "userLanguageOverride"
+    private let supportedLanguageCodes = ["en", "es", "fr", "ja"]
+    
+    var currentLanguage: String { ... }
+    var systemLanguage: String { ... }
+    var userHasSelectedLanguage: Bool { ... }
+    
+    func setLanguage(_ languageCode: String) { ... }
+    func resetToSystemLanguage() { ... }
+    func displayName(for languageCode: String) -> String { ... }
+    var availableLanguages: [(code: String, name: String)] { ... }
+}
+```
+
+#### Key Methods
+
+| Method | Description |
+|--------|-------------|
+| `setLanguage(_:)` | Override with a specific language code |
+| `resetToSystemLanguage()` | Clear override and use system default |
+| `displayName(for:)` | Get localized language name (e.g., "Español" for `es`) |
+| `availableLanguages` | List of all supported languages with display names |
+
+### String Extension
+
+Convenient property for localizing strings throughout the app:
+
+```swift
+// From LanguageManager.swift:70-82
+extension String {
+    var localized: String {
+        LanguageManager.shared.localizedString(self)
+    }
+
+    func localized(in language: String) -> String {
+        guard let path = Bundle.main.path(forResource: language, ofType: "lproj"),
+              let bundle = Bundle(path: path) else {
+            return self
+        }
+        return NSLocalizedString(self, bundle: bundle, comment: "")
+    }
+}
+```
+
+#### Usage in SwiftUI
+
+```swift
+// From SettingsView.swift:36
+Label("settings.general".localized, systemImage: "gear")
+
+// From GeneralSettingsView.swift:154
+Text("settings.language.system".localized)
+```
+
+---
+
+## File Structure
+
+Localization files are organized by language:
+
+```
+NotchTerminal/
+├── Services/
+│   └── LanguageManager.swift     # Language detection & management
+├── en.lproj/
+│   └── Localizable.strings      # English (default)
+├── es.lproj/
+│   └── Localizable.strings      # Spanish
+├── fr.lproj/
+│   └── Localizable.strings      # French
+├── ja.lproj/
+│   └── Localizable.strings      # Japanese
+└── Settings/
+    └── SettingsView.swift       # Language picker UI
+```
+
+### Example: Localizable.strings
+
+```strings
+/* General */
+"app.name" = "NotchTerminal";
+"settings.general" = "General";
+"settings.appearance" = "Appearance";
+
+/* Language Settings */
+"settings.language" = "Language";
+"settings.language.system" = "Use System Language";
+"settings.language.system.subtitle" = "Automatically detect from macOS preferences";
+```
+
+---
+
+## Adding a New Language
+
+Contribute translations by following these steps:
+
+### Step 1: Update LanguageManager
+
+Add your language code to the supported list:
+
+```swift
+// In LanguageManager.swift:9
+private let supportedLanguageCodes = ["en", "es", "fr", "ja", "de"] // Added German
+```
+
+### Step 2: Create .lproj Directory
+
+Create a new localization folder:
+
+```bash
+mkdir NotchTerminal/de.lproj
+```
+
+### Step 3: Copy and Translate Strings
+
+Copy the English template and translate all keys:
+
+```bash
+cp NotchTerminal/en.lproj/Localizable.strings NotchTerminal/de.lproj/Localizable.strings
+```
+
+Edit `de.lproj/Localizable.strings`:
+
+```strings
+/* General */
+"settings.general" = "Allgemein";
+"settings.appearance" = "Darstellung";
+"settings.language" = "Sprache";
+```
+
+### Step 4: Test Your Translation
+
+1. Build and run NotchTerminal
+2. Go to **Settings → General → Language**
+3. Disable "Use System Language"
+4. Select your new language from the dropdown
+5. Verify all UI elements are translated correctly
+
+### Step 5: Submit a Pull Request
+
+1. Fork the [NotchTerminal repository](https://github.com/iDams/NotchTerminal)
+2. Create a branch: `git checkout -b add-german-localization`
+3. Commit your changes:
+   ```bash
+   git add NotchTerminal/de.lproj/Localizable.strings
+   git add NotchTerminal/Services/LanguageManager.swift
+   git commit -m "Add German localization"
+   ```
+4. Push and open a pull request
+
+<Note>
+Ensure all translation keys match the English template. Missing keys will fall back to English.
+</Note>
+
+---
+
+## Translation Guidelines
+
+### Best Practices
+
+1. **Consistency**: Use the same terminology throughout
+2. **Context**: Understand where the string appears in the UI
+3. **Length**: Keep translations roughly the same length as English
+4. **Formality**: Match the tone of the original (casual vs. formal)
+5. **Placeholders**: Preserve placeholders like `%@`, `%d`, `%1$@`
+
+### Common Translation Patterns
+
+| English Pattern | Guideline |
+|-----------------|------------|
+| "Settings" | Use your language's standard term for app preferences |
+| "Notch" | May need transliteration if no direct translation exists |
+| "Terminal" | Use the standard technical term in your language |
+| "Hover" | Translate to the equivalent mouse interaction term |
+
+<Warning>
+Do not translate:
+- Brand names ("NotchTerminal")
+- Technical terms ("SwiftData", "Metal")
+- Code snippets or command names
+</Warning>
+
+---
+
+## Language Picker UI
+
+The language picker is implemented in `GeneralSettingsView.swift:144-181`:
+
+```swift
+private var languageSection: some View {
+    ZenithSettingsSection(contentSpacing: 12) {
+        ZenithSectionHeading(
+            title: "settings.language".localized,
+            subtitle: "settings.language.subtitle".localized,
+            icon: "globe"
+        )
+
+        Toggle(isOn: $useSystemLanguage) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("settings.language.system".localized)
+                    .font(.body.weight(.medium))
+                Text("settings.language.system.subtitle".localized)
+                    .font(.footnote)
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .onChange(of: useSystemLanguage) { _, newValue in
+            if newValue {
+                languageManager.resetToSystemLanguage()
+                selectedLanguage = languageManager.currentLanguage
+            }
+        }
+
+        if !useSystemLanguage {
+            Picker("settings.language".localized, selection: $selectedLanguage) {
+                ForEach(languageManager.availableLanguages, id: \.code) { language in
+                    Text(language.name).tag(language.code)
+                }
+            }
+            .pickerStyle(.menu)
+            .onChange(of: selectedLanguage) { _, newValue in
+                languageManager.setLanguage(newValue)
+            }
+        }
+    }
+}
+```
+
+---
+
+## UserDefaults Storage
+
+| Key | Type | Description |
+|-----|------|-------------|
+| `userLanguageOverride` | `String?` | User-selected language code (nil = system default) |
+
+```swift
+// From LanguageManager.swift:8
+private let userOverrideKey = "userLanguageOverride"
+```
+
+---
+
+## Reactive Updates
+
+Language changes propagate immediately through SwiftUI's `@Observable` system:
+
+```swift
+// From LanguageManager.swift:36-41
+func setLanguage(_ languageCode: String) {
+    guard supportedLanguageCodes.contains(languageCode) else { return }
+    UserDefaults.standard.set(languageCode, forKey: userOverrideKey)
+    _updateTrigger += 1
+    objectWillChange.send()
+}
+```
+
+The `updateTrigger` property forces SwiftUI views to re-evaluate localized strings.
+
+---
+
+## Known Limitations
+
+<Warning>
+**Partial Restart Required**: Some UI elements (like system-generated text) may not update until the app is restarted.
+</Warning>
+
+- Language changes in **Settings** take effect immediately
+- Some system dialogs remain in the OS language
+- Right-to-left (RTL) languages are not currently supported
+
+---
+
+## Contributing Translations
+
+We welcome translations for additional languages! See [LOCALIZATION.md](https://github.com/iDams/NotchTerminal/blob/main/LOCALIZATION.md) in the source repository for detailed contribution guidelines.
+
+<Card title="Help Translate" icon="language" href="https://github.com/iDams/NotchTerminal/blob/main/LOCALIZATION.md">
+  Add support for your language by contributing to the NotchTerminal localization files.
+</Card>

@@ -1,0 +1,281 @@
+---
+title: "NotchViewModel"
+description: "ObservableObject that manages notch state, multi-screen routing, and user preferences"
+---
+
+`NotchViewModel` is the central state management class for the notch overlay UI. It tracks expansion state, terminal items, display routing, and all appearance/behavior preferences.
+
+## Declaration
+
+```swift
+final class NotchViewModel: ObservableObject
+```
+
+## Core State Properties
+
+<ParamField path="isExpanded" type="@Published var Bool">
+  Whether the notch is currently expanded. Default: `false`
+</ParamField>
+
+<ParamField path="terminalItems" type="@Published var [TerminalWindowItem]">
+  All terminal windows across all displays. Default: `[]`
+</ParamField>
+
+## Multi-Screen Routing
+
+<ParamField path="ownDisplayID" type="@Published var CGDirectDisplayID">
+  The display ID where this NotchViewModel instance lives. Default: `0`
+</ParamField>
+
+<ParamField path="availableScreens" type="@Published var [CGDirectDisplayID]">
+  All available display IDs in the system. Default: `[]`
+</ParamField>
+
+<ParamField path="activeScreenIndex" type="@Published var Int">
+  Index into `availableScreens` for the currently selected display. Default: `0`
+</ParamField>
+
+<ParamField path="activeDisplayID" type="var CGDirectDisplayID?" readonly>
+  Computed property returning the currently active display ID based on `activeScreenIndex`.
+  
+  ```swift
+  var activeDisplayID: CGDirectDisplayID? {
+      guard availableScreens.indices.contains(activeScreenIndex) else { return nil }
+      return availableScreens[activeScreenIndex]
+  }
+  ```
+</ParamField>
+
+<ParamField path="visibleTerminalItems" type="var [TerminalWindowItem]" readonly>
+  Computed property that filters `terminalItems` to only those on the active display.
+  
+  ```swift
+  var visibleTerminalItems: [TerminalWindowItem] {
+      guard let targetID = activeDisplayID else { return [] }
+      return terminalItems.filter { $0.displayID == targetID }
+  }
+  ```
+</ParamField>
+
+## Layout & Geometry
+
+<ParamField path="contentWidth" type="@Published var CGFloat">
+  Width of the notch content area. Default: `0`
+</ParamField>
+
+<ParamField path="closedSize" type="@Published var CGSize">
+  Size of the notch when collapsed. Default: `CGSize(width: 126, height: 26)`
+</ParamField>
+
+<ParamField path="physicalNotchHeight" type="@Published var CGFloat">
+  Height of the physical notch on this display. Default: `38`
+</ParamField>
+
+<ParamField path="hasPhysicalNotch" type="var Bool">
+  Whether this display has a hardware notch. Default: `false`
+</ParamField>
+
+## Command Orb Events
+
+<ParamField path="commandOrbEvent" type="@Published var TerminalCommandOrbEvent?">
+  Current transient command orb event being displayed. Default: `nil`
+</ParamField>
+
+<ParamField path="activeCommandOrbEvent" type="@Published var TerminalCommandOrbEvent?">
+  Current persistent command orb event (for running commands). Default: `nil`
+</ParamField>
+
+## Visibility State
+
+<ParamField path="isFullScreenAppActive" type="@Published var Bool">
+  Whether a full-screen app is active on this display. Default: `false`
+</ParamField>
+
+<ParamField path="isSwitchingSpace" type="@Published var Bool">
+  Whether the user is switching Mission Control spaces. Default: `false`
+</ParamField>
+
+## Hover Interaction State
+
+<ParamField path="isHoveringPreview" type="@Published var Bool">
+  Whether the user is hovering over a terminal preview popover. Updates `lastInteractionTime` and sets `hasPreviewedDuringSession` when true.
+  
+  Default: `false`
+</ParamField>
+
+<ParamField path="isHoveringItem" type="@Published var Bool">
+  Whether the user is hovering over a terminal item chip. Updates `lastInteractionTime` when true.
+  
+  Default: `false`
+</ParamField>
+
+<ParamField path="lastInteractionTime" type="var Date">
+  Timestamp of the last user interaction with the notch. Default: `Date.distantPast`
+</ParamField>
+
+<ParamField path="hasPreviewedDuringSession" type="var Bool">
+  Whether the user has opened a preview popover during the current expanded session. Default: `false`
+</ParamField>
+
+## Appearance Preferences
+
+### AppStorage Properties
+
+<ParamField path="contentPadding" type="Double">
+  Horizontal padding inside the expanded notch. Default: from `AppPreferences.Defaults.contentPadding`
+</ParamField>
+
+<ParamField path="notchWidthOffset" type="Double">
+  Adjustment to notch width. Default: from `AppPreferences.Defaults.notchWidthOffset`
+</ParamField>
+
+<ParamField path="notchHeightOffset" type="Double">
+  Adjustment to notch height. Default: from `AppPreferences.Defaults.notchHeightOffset`
+</ParamField>
+
+<ParamField path="fakeNotchGlowEnabled" type="Bool">
+  Whether the fake notch glow effect is enabled. Default: from `AppPreferences.Defaults.fakeNotchGlowEnabled`
+</ParamField>
+
+<ParamField path="fakeNotchGlowTheme" type="GlowTheme">
+  The glow theme for fake notches. Default: `.cyberpunk`
+</ParamField>
+
+<ParamField path="auroraBackgroundEnabled" type="Bool">
+  Whether the aurora background effect is enabled. Default: from `AppPreferences.Defaults.auroraBackgroundEnabled`
+</ParamField>
+
+<ParamField path="auroraTheme" type="AuroraTheme">
+  The aurora background theme. Default: `.classic`
+</ParamField>
+
+### GlowTheme Enum
+
+```swift
+enum GlowTheme: String, CaseIterable, Identifiable {
+    case cyberpunk, neonClassic, fire, plasma, emerald
+    var id: String { rawValue }
+    var localizedName: String { /* ... */ }
+}
+```
+
+<ResponseField name="cyberpunk" type="GlowTheme">
+  "Cyberpunk (Pink & Cyan)"
+</ResponseField>
+
+<ResponseField name="neonClassic" type="GlowTheme">
+  "Neon Classic (Red & Blue)"
+</ResponseField>
+
+<ResponseField name="fire" type="GlowTheme">
+  "Fire (Red & Yellow)"
+</ResponseField>
+
+<ResponseField name="plasma" type="GlowTheme">
+  "Plasma (Purple & Blue)"
+</ResponseField>
+
+<ResponseField name="emerald" type="GlowTheme">
+  "Emerald (Green & Yellow)"
+</ResponseField>
+
+### AuroraTheme Enum
+
+```swift
+enum AuroraTheme: String, CaseIterable, Identifiable {
+    case classic, neon, sunset, crimson, matrix
+    var id: String { rawValue }
+    var localizedName: String { /* ... */ }
+}
+```
+
+<ResponseField name="classic" type="AuroraTheme">
+  "Classic (Purple & Blue)"
+</ResponseField>
+
+<ResponseField name="neon" type="AuroraTheme">
+  "Neon (Cyan & Green)"
+</ResponseField>
+
+<ResponseField name="sunset" type="AuroraTheme">
+  "Sunset (Orange & Pink)"
+</ResponseField>
+
+<ResponseField name="crimson" type="AuroraTheme">
+  "Crimson (Red & Dark Red)"
+</ResponseField>
+
+<ResponseField name="matrix" type="AuroraTheme">
+  "Matrix (Black & Emerald)"
+</ResponseField>
+
+## Usage Preferences
+
+<ParamField path="hapticFeedback" type="Bool">
+  Whether haptic feedback is enabled. Default: from `AppPreferences.Defaults.hapticFeedback`
+</ParamField>
+
+## Automation Preferences
+
+<ParamField path="autoOpenOnHover" type="Bool">
+  Whether the notch auto-expands on hover. Default: from `AppPreferences.Defaults.autoOpenOnHover`
+</ParamField>
+
+<ParamField path="autoOpenOnHoverDelay" type="Double">
+  Delay in seconds before auto-expand triggers. Default: from `AppPreferences.Defaults.autoOpenOnHoverDelay`
+</ParamField>
+
+<ParamField path="lockWhileTyping" type="Bool">
+  Whether the notch stays open while typing. Default: from `AppPreferences.Defaults.lockWhileTyping`
+</ParamField>
+
+<ParamField path="preventCloseOnMouseLeave" type="Bool">
+  Whether the notch stays open when mouse leaves. Default: from `AppPreferences.Defaults.preventCloseOnMouseLeave`
+</ParamField>
+
+<ParamField path="showChipCloseButtonOnHover" type="Bool">
+  Whether close buttons appear on terminal chips when hovered. Default: from `AppPreferences.Defaults.showChipCloseButtonOnHover`
+</ParamField>
+
+<ParamField path="confirmBeforeCloseAll" type="Bool">
+  Whether to show confirmation dialog before closing all terminals. Default: from `AppPreferences.Defaults.confirmBeforeCloseAll`
+</ParamField>
+
+<ParamField path="closeActionMode" type="String">
+  The close action behavior mode. Default: from `AppPreferences.Defaults.closeActionMode`
+</ParamField>
+
+## Methods
+
+### triggerHaptic()
+
+Triggers haptic feedback if `hapticFeedback` is enabled.
+
+```swift
+func triggerHaptic()
+```
+
+Performs `.alignment` haptic feedback via `NSHapticFeedbackManager`.
+
+## Example Usage
+
+```swift
+import SwiftUI
+
+struct MyNotchView: View {
+    @EnvironmentObject var model: NotchViewModel
+    
+    var body: some View {
+        VStack {
+            Text("Notch is \(model.isExpanded ? "Expanded" : "Collapsed")")
+            Text("Active Display: \(model.activeDisplayID ?? 0)")
+            Text("Visible Terminals: \(model.visibleTerminalItems.count)")
+            
+            Button("Toggle Expansion") {
+                model.isExpanded.toggle()
+                model.triggerHaptic()
+            }
+        }
+    }
+}
+```

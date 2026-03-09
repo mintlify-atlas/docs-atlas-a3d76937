@@ -1,0 +1,386 @@
+---
+title: "Terminal Windows"
+description: "Lifecycle and features of floating terminal windows"
+---
+
+## Overview
+
+NotchTerminal creates beautiful, floating terminal windows with advanced features like compact mode, drag-to-dock, always-on-top, and more.
+
+## Window Lifecycle
+
+### Opening a New Terminal
+
+Create a terminal window from the notch overlay:
+
+```swift
+func createWindow(
+    displayID: CGDirectDisplayID,
+    anchorScreen: NSScreen?,
+    session: TerminalSession? = nil,
+    notchTargetsProvider: @escaping () -> [NotchTarget]
+) {
+    let screen = anchorScreen ?? NSScreen.main ?? NSScreen.screens.first
+    guard let screen else { return }
+    
+    let panel = makePanel()
+    let initialSize = session.map { 
+        CGSize(width: $0.windowWidth, height: $0.windowHeight) 
+    } ?? expandedSize
+    let frame = frameForInitialShow(on: screen, size: initialSize)
+    panel.setFrame(frame, display: true)
+    
+    panel.makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: false)
+}
+```
+
+**Default Size:**
+- Width: `740px` (configurable via `terminalDefaultWidth`)
+- Height: `480px` (configurable via `terminalDefaultHeight`)
+- Minimum: `360×240px`
+
+### Closing a Terminal
+
+Two close action modes are available:
+
+```swift
+enum CloseActionMode: String {
+    case closeWindowOnly
+    case terminateProcessAndClose
+}
+```
+
+**Default:** `terminateProcessAndClose`
+
+<Warning>
+The default mode terminates all running processes in the terminal. Use `closeWindowOnly` if you want to preserve background processes.
+</Warning>
+
+### Minimizing to Notch
+
+Minimizing docks the terminal window into the notch with a smooth animation:
+
+```swift
+private func minimizeWindowInternal(id: UUID) {
+    guard var instance = windows[id] else { return }
+    
+    instance.expandedFrame = instance.panel.frame
+    instance.previewSnapshot = capturePreview(from: instance.panel)
+    
+    let targetFrame = dockThumbnailFrame(
+        from: instance.panel.frame,
+        notchFrame: notchFrame(for: instance.displayID, in: instance)
+    )
+    
+    animatePanel(
+        instance.panel,
+        to: targetFrame,
+        duration: 0.20,
+        alpha: 0.0
+    )
+    
+    instance.isMinimized = true
+    publishTerminalItems()
+}
+```
+
+The window:
+1. Captures a preview snapshot
+2. Animates to a 54×54px thumbnail near the notch
+3. Fades to transparent
+4. Becomes hidden but remains in memory
+
+### Restoring from Notch
+
+```swift
+func restoreWindow(id: UUID) {
+    var targetFrame = instance.expandedFrame
+    
+    // Keep restored windows below the notch
+    if let closedNotchFrame = notchFrame(for: instance.displayID, in: instance) {
+        let restoreGapFromNotch: CGFloat = 22
+        let maxAllowedY = closedNotchFrame.minY - restoreGapFromNotch - targetFrame.height
+        targetFrame.origin.y = min(targetFrame.origin.y, maxAllowedY)
+    }
+    
+    let startFrame = dockThumbnailFrame(
+        from: targetFrame,
+        notchFrame: notchFrame(for: instance.displayID, in: instance)
+    )
+    instance.panel.setFrame(startFrame, display: false)
+    instance.panel.alphaValue = 0.0
+    instance.panel.makeKeyAndOrderFront(nil)
+    
+    animatePanel(
+        instance.panel,
+        to: targetFrame,
+        duration: 0.24,
+        alpha: 1.0
+    )
+}
+```
+
+Restoration ensures windows don't overlap with the notch by maintaining a 22px gap.
+
+## Compact Mode
+
+Toggle between full and compact sizes:
+
+```swift
+private let compactSize = CGSize(width: 220, height: 220)
+private var expandedSize: CGSize {
+    CGSize(width: terminalDefaultWidth, height: terminalDefaultHeight)
+}
+
+private func toggleCompact(id: UUID) {
+    guard var instance = windows[id] else { return }
+    instance.isCompact.toggle()
+    
+    let targetSize = instance.isCompact ? compactSize : expandedSize
+    let currentFrame = instance.panel.frame
+    let targetOrigin = CGPoint(
+        x: currentFrame.midX - targetSize.width / 2,
+        y: currentFrame.maxY - targetSize.height
+    )
+    let targetFrame = CGRect(origin: targetOrigin, size: targetSize)
+    
+    animatePanel(instance.panel, to: targetFrame, duration: 0.22)
+}
+```
+
+<Card title="Use Cases" icon="square-dashed">
+**Compact mode** is perfect for:
+- Quick reference terminals
+- Monitoring logs or status
+- Keeping terminals visible while working
+</Card>
+
+## Maximize Window
+
+Double-clicking the title bar or using the maximize button fills the screen:
+
+```swift
+private func maximizeWindow(id: UUID) {
+    if instance.isMaximized {
+        // Restore to previous size
+        let restoreFrame = instance.preMaximizeFrame ?? /* default size */
+        animatePanel(instance.panel, to: restoreFrame, duration: 0.22)
+        instance.isMaximized = false
+        instance.preMaximizeFrame = nil
+    } else {
+        // Maximize
+        guard let screen = instance.panel.screen ?? NSScreen.main else { return }
+        instance.preMaximizeFrame = instance.panel.frame
+        let targetFrame = screen.visibleFrame
+        animatePanel(instance.panel, to: targetFrame, duration: 0.22)
+        instance.isMaximized = true
+    }
+}
+```
+
+Maximized windows respect the screen's `visibleFrame`, avoiding the menu bar and dock.
+
+## Always-on-Top Toggle
+
+Pin a terminal above other windows:
+
+```swift
+private func toggleAlwaysOnTop(id: UUID) {
+    guard var instance = windows[id] else { return }
+    instance.isAlwaysOnTop.toggle()
+    
+    if instance.isAlwaysOnTop {
+        instance.panel.level = .floating
+        instance.panel.collectionBehavior = [.canJoinAllSpaces, 
+                                               .fullScreenAuxiliary, .stationary]
+    } else {
+        instance.panel.level = .normal
+        instance.panel.collectionBehavior = [.managed, .fullScreenAuxiliary]
+    }
+}
+```
+
+**Visual Indicator:** Always-on-top terminals show a yellow accent in the notch chip.
+
+## Drag and Drop
+
+Terminal windows support drag-and-drop for files and folders:
+
+### Drop Behavior
+
+- **Files**: Pastes the file path into the terminal
+- **Folders**: Changes directory with `cd` command
+
+<Tip>
+You can drag multiple files at once. Each path will be pasted separated by spaces.
+</Tip>
+
+## Drag-to-Notch Animation
+
+An experimental feature allows dragging windows to minimize them:
+
+```swift
+@AppStorage(AppPreferences.Keys.experimentalDragToNotchEnabled) 
+private var experimentalDragToNotchEnabled = false
+
+@AppStorage(AppPreferences.Keys.notchDockingSensitivity) 
+private var notchDockingSensitivity: Double = 80
+```
+
+### How It Works
+
+1. Drag a terminal window near the notch
+2. When within docking range (default 80px), the window shrinks to 74% of its size as a preview
+3. The notch expands automatically
+4. Release the mouse to minimize the terminal
+
+```swift
+private func updateDockPreviewState(for id: UUID, panelFrame: CGRect, 
+                                    instance: WindowInstance) {
+    let nearTarget = closestDockTarget(for: panelFrame, in: instance)
+    
+    if let nearTarget, isDraggingWithMouse {
+        pendingDockTargets[id] = nearTarget
+        postNotchDockHoverChanged(displayID: nearTarget.displayID, isHovering: true)
+        applyDockPreviewIfNeeded(id: id)
+    } else {
+        restoreDockPreviewIfNeeded(id: id)
+    }
+}
+```
+
+### Docking Preview
+
+```swift
+private func applyDockPreviewIfNeeded(id: UUID) {
+    let original = instance.panel.frame
+    dockingPreviewOriginalFrames[id] = original
+    
+    // Temporary visual shrink
+    let width = max(300, original.width * 0.74)
+    let height = max(190, original.height * 0.74)
+    let previewSize = CGSize(width: width, height: height)
+    let previewOrigin = CGPoint(
+        x: original.midX - (previewSize.width / 2),
+        y: original.maxY - previewSize.height
+    )
+    let previewFrame = CGRect(origin: previewOrigin, size: previewSize)
+    
+    animatePanel(instance.panel, to: previewFrame, duration: 0.12)
+}
+```
+
+<Note>
+Drag-to-notch is **experimental** and disabled by default. Enable it in Experimental Settings.
+</Note>
+
+## Window Resizing
+
+All terminal windows are fully resizable:
+
+```swift
+func windowDidResize(_ notification: Notification) {
+    guard let panel = notification.object as? NSWindow,
+          let id = windowID(for: panel),
+          var instance = windows[id],
+          !instance.isMinimized else { return }
+    
+    if !instance.isCompact {
+        instance.expandedFrame = panel.frame
+        windows[id] = instance
+    }
+    
+    // Force terminal grid to snap during live resize
+    if let rootView = panel.contentView {
+        refreshTerminalView(in: rootView)
+    }
+}
+```
+
+The terminal grid automatically adjusts to fit the new window size during live resizing.
+
+## Font Size Adjustment
+
+Change the terminal font size with keyboard shortcuts:
+
+| Shortcut | Action |
+|----------|--------|
+| `⌘+` or `⌘=` | Increase font size |
+| `⌘-` | Decrease font size |
+
+```swift
+private func adjustTerminalFontSize(id: UUID, delta: CGFloat) {
+    let minSize: CGFloat = 10
+    let maxSize: CGFloat = 28
+    let newSize = min(max(instance.terminalFontSize + delta, minSize), maxSize)
+    instance.terminalFontSize = newSize
+    updateContent(for: id)
+}
+```
+
+**Range:** 10pt to 28pt  
+**Default:** 13pt (or `NOTCH_TERMINAL_FONT_SIZE` environment variable)
+
+## Window Numbering
+
+Terminals are automatically numbered sequentially:
+
+```swift
+private func renumberWindows() {
+    let sortedIDs = orderedWindowIDs()
+    
+    for (index, id) in sortedIDs.enumerated() {
+        windows[id]?.number = index + 1
+        updateContent(for: id)
+    }
+    nextNumber = sortedIDs.count + 1
+}
+```
+
+Numbers are reassigned when windows close to avoid gaps (e.g., 1, 2, 4 becomes 1, 2, 3).
+
+## Session Persistence
+
+Terminal sessions are automatically saved and restored:
+
+```swift
+struct TerminalSession {
+    let id: UUID
+    let workingDirectory: String
+    let windowWidth: Double
+    let windowHeight: Double
+    let isDockedToNotch: Bool
+    let lastKnownDisplayID: String
+    let creationTimestamp: Date
+}
+
+private func restoreSessions() {
+    let descriptor = FetchDescriptor<TerminalSession>()
+    if let sessions = try? modelContext.fetch(descriptor) {
+        for session in sessions {
+            let displayIDToUse = displayID(from: session.lastKnownDisplayID)
+            blackWindowController.createWindow(
+                displayID: displayIDToUse,
+                session: session
+            )
+            if session.isDockedToNotch {
+                blackWindowController.minimizeWindow(id: session.id)
+            }
+        }
+    }
+}
+```
+
+Sessions are saved when:
+- The app quits
+- Windows close
+- 0.45 seconds after any terminal state change (debounced)
+
+<Card title="Restored State" icon="arrow-rotate-left">
+Each session preserves:
+- Working directory
+- Window size and position
+- Minimized/docked state
+- Last known display ID
+</Card>

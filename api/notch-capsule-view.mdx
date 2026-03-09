@@ -1,0 +1,308 @@
+---
+title: "NotchCapsuleView"
+description: "SwiftUI view that renders the notch UI with terminal chips, controls, and animations"
+---
+
+`NotchCapsuleView` is the main SwiftUI view for the notch overlay. It displays minimized terminal chips, quick action buttons, expand/collapse animations, and integrates with Metal effects for aurora backgrounds and glow borders.
+
+## Declaration
+
+```swift
+struct NotchCapsuleView: View
+```
+
+## Environment
+
+<ParamField path="model" type="@EnvironmentObject NotchViewModel">
+  The notch view model that provides state and preferences
+</ParamField>
+
+<ParamField path="openSettings" type="@Environment(\.openSettings)">
+  Native macOS 14+ settings opener
+</ParamField>
+
+## Initialization
+
+```swift
+init(
+    openBlackWindow: @escaping () -> Void = {},
+    reorganizeBlackWindows: @escaping () -> Void = {},
+    restoreBlackWindow: @escaping (UUID) -> Void = { _ in },
+    bringBlackWindow: @escaping (UUID) -> Void = { _ in },
+    minimizeBlackWindow: @escaping (UUID) -> Void = { _ in },
+    closeBlackWindow: @escaping (UUID) -> Void = { _ in },
+    toggleAlwaysOnTop: @escaping (UUID) -> Void = { _ in },
+    restoreAllWindows: @escaping () -> Void = {},
+    minimizeAllWindows: @escaping () -> Void = {},
+    closeAllWindows: @escaping () -> Void = {},
+    closeAllWindowsOnDisplay: @escaping () -> Void = {},
+    requestCloseAllConfirmation: @escaping (CGDirectDisplayID) -> Void = { _ in },
+    openSettings: @escaping () -> Void = {}
+)
+```
+
+All parameters are closures that connect the view to `NotchOverlayController` actions. Default no-op implementations allow for SwiftUI previews.
+
+### Parameters
+
+<ParamField path="openBlackWindow" type="Closure">
+  Creates a new terminal window on the notch's display
+</ParamField>
+
+<ParamField path="reorganizeBlackWindows" type="Closure">
+  Re-tiles all visible terminal windows on the display
+</ParamField>
+
+<ParamField path="restoreBlackWindow" type="Closure">
+  Restores a minimized terminal window by ID
+</ParamField>
+
+<ParamField path="bringBlackWindow" type="Closure">
+  Moves a terminal window to the notch's display by ID
+</ParamField>
+
+<ParamField path="minimizeBlackWindow" type="Closure">
+  Minimizes a terminal window to the notch by ID
+</ParamField>
+
+<ParamField path="closeBlackWindow" type="Closure">
+  Closes a terminal window by ID
+</ParamField>
+
+<ParamField path="toggleAlwaysOnTop" type="Closure">
+  Toggles always-on-top state for a terminal window by ID
+</ParamField>
+
+<ParamField path="restoreAllWindows" type="Closure">
+  Restores all minimized terminal windows
+</ParamField>
+
+<ParamField path="minimizeAllWindows" type="Closure">
+  Minimizes all terminal windows to the notch
+</ParamField>
+
+<ParamField path="closeAllWindows" type="Closure">
+  Closes all terminal windows across all displays
+</ParamField>
+
+<ParamField path="closeAllWindowsOnDisplay" type="Closure">
+  Closes all terminal windows on the notch's display only
+</ParamField>
+
+<ParamField path="requestCloseAllConfirmation" type="Closure">
+  Shows a confirmation alert before closing all terminals (if `confirmBeforeCloseAll` is enabled)
+</ParamField>
+
+<ParamField path="openSettings" type="Closure">
+  Opens the settings window (fallback for macOS 14 or earlier)
+</ParamField>
+
+## Body
+
+```swift
+var body: some View {
+    ZStack(alignment: .top) {
+        startupOrbOverlay
+        notchSurface
+    }
+    .onAppear { /* ... */ }
+    .onChange(of: experimentalStartupOrbEnabled) { /* ... */ }
+    .onChange(of: model.isExpanded) { /* ... */ }
+    .onChange(of: hoveredMinimizedItemID) { /* ... */ }
+    .onChange(of: pendingHoverItemID) { /* ... */ }
+    .frame(
+        width: capsuleWidth,
+        height: model.isExpanded ? 160 : model.closedSize.height,
+        alignment: .top
+    )
+    .background { /* shadow */ }
+    .padding(shadowPadding)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+}
+```
+
+## UI Components
+
+### Notch Surface
+
+<ResponseField name="notchSurface" type="View">
+  The main notch shape with background, aurora effect, expanded controls, and glow overlay
+</ResponseField>
+
+Layers:
+1. Black rectangle background (opacity varies by `hasPhysicalNotch` and `isExpanded`)
+2. `NotchMetalEffectView` aurora background (when `auroraBackgroundEnabled` and `isExpanded`)
+3. `expandedTerminalControls` (when `isExpanded`)
+4. Masked by `notchBackgroundMaskGroup` (either `NotchShape` for physical notch or `RoundedRectangle` for fake)
+5. Fake notch glow overlay (when `!hasPhysicalNotch && fakeNotchGlowEnabled`)
+
+### Expanded Terminal Controls
+
+<ResponseField name="expandedTerminalControls" type="View">
+  Horizontal scroll view with terminal item chips, screen navigation chevrons, and plus button
+</ResponseField>
+
+Layout:
+- Left/right chevrons (if `availableScreens.count > 1`)
+- Horizontal scroll view with terminal chips
+- Plus button (when `activeDisplayID == ownDisplayID`)
+
+### Terminal Item Button
+
+```swift
+private func terminalItemButton(for item: TerminalWindowItem) -> some View
+```
+
+A capsule-shaped chip with:
+- App icon (if available) or generic app.fill symbol
+- Terminal number
+- Close button overlay (when `showChipCloseButtonOnHover && hoveredChipID == item.id`)
+- Context menu with Restore, Move, Minimize, Always on Top, Close actions
+- Double-tap gesture to bring window to front
+- Hover gesture to show preview popover after 1 second delay
+
+### Terminal Item Popover
+
+```swift
+private func terminalItemPopover(for item: TerminalWindowItem) -> some View
+```
+
+Shows:
+- App icon + terminal title
+- Terminal preview image (if available) or "No preview" text
+
+### Top Leading Controls
+
+<ResponseField name="topLeadingControls" type="View">
+  Reorganize button and bulk actions menu (when `isExpanded && showExpandedControls`)
+</ResponseField>
+
+Actions:
+- Reorganize Terminals
+- Restore All / Minimize All
+- Close All on This Display / Close All
+
+### Top Trailing Controls
+
+<ResponseField name="topTrailingControls" type="View">
+  Settings gear button (when `isExpanded && showExpandedControls`)
+</ResponseField>
+
+### Startup Orb Overlay
+
+<ResponseField name="startupOrbOverlay" type="View">
+  `StartupOrbView` for command orb events (when `experimentalStartupOrbEnabled`)
+</ResponseField>
+
+## Computed Properties
+
+### Layout
+
+<ResponseField name="capsuleWidth" type="CGFloat">
+  Width of the notch capsule:
+  - Expanded: `expandedWidth + (hasPhysicalNotch ? 28 : 0)`
+  - Collapsed: `closedSize.width + (hasPhysicalNotch ? 12 : 0)`
+</ResponseField>
+
+<ResponseField name="expandedWidth" type="CGFloat">
+  Clamped width based on content:
+  ```swift
+  let minWidth: CGFloat = 680
+  let maxWidth: CGFloat = 1100
+  return min(max(model.contentWidth + (model.contentPadding * 2), minWidth), maxWidth)
+  ```
+</ResponseField>
+
+<ResponseField name="notchCornerRadius" type="CGFloat">
+  - Expanded: `32`
+  - Collapsed: `hasPhysicalNotch ? 8 : 13`
+</ResponseField>
+
+<ResponseField name="shoulderRadius" type="CGFloat">
+  - Physical notch: `isExpanded ? 14 : 6`
+  - Fake notch: `0`
+</ResponseField>
+
+### Appearance
+
+<ResponseField name="baseBackgroundOpacity" type="Double">
+  - Physical notch: `1.0` if expanded or hovering preview, else `0.0`
+  - Fake notch: `1.0` always
+</ResponseField>
+
+<ResponseField name="effectiveAuroraBackgroundEnabled" type="Bool">
+  Per-display override of `auroraBackgroundEnabled` via `AppPreferences.auroraBackgroundEnabled(for:fallback:)`
+</ResponseField>
+
+<ResponseField name="effectiveAuroraTheme" type="NotchViewModel.AuroraTheme">
+  Per-display override of `auroraTheme` via `AppPreferences.auroraTheme(for:fallback:)`
+</ResponseField>
+
+### Animation
+
+<ResponseField name="expansionAnimation" type="Animation">
+  ```swift
+  .spring(response: 0.35, dampingFraction: 0.82)
+  ```
+</ResponseField>
+
+## State Management
+
+### Local @State Properties
+
+<ResponseField name="hoveredMinimizedItemID" type="UUID?">
+  ID of the terminal item currently showing a preview popover
+</ResponseField>
+
+<ResponseField name="pendingHoverItemID" type="UUID?">
+  ID of the terminal item being hovered (before 1-second delay activates popover)
+</ResponseField>
+
+<ResponseField name="hoverActivationWorkItem" type="DispatchWorkItem?">
+  Scheduled work item to activate popover after delay
+</ResponseField>
+
+<ResponseField name="showExpandedControls" type="Bool">
+  Whether to show expanded controls (delayed 0.25s after expansion)
+</ResponseField>
+
+<ResponseField name="controlsRevealWorkItem" type="DispatchWorkItem?">
+  Scheduled work item to reveal controls
+</ResponseField>
+
+<ResponseField name="hoveredChipID" type="UUID?">
+  ID of the terminal chip currently hovered (for close button overlay)
+</ResponseField>
+
+<ResponseField name="isHoveringPlus" type="Bool">
+  Whether the plus button is hovered
+</ResponseField>
+
+<ResponseField name="showsStartupPreview" type="Bool">
+  Whether to show startup orb preview animation
+</ResponseField>
+
+## Example: Connecting to Controller
+
+```swift
+import SwiftUI
+
+let view = NotchCapsuleView(
+    openBlackWindow: { [weak controller] in
+        controller?.openBlackWindow(for: displayID)
+    },
+    reorganizeBlackWindows: { [weak controller] in
+        controller?.reorganizeBlackWindows(for: displayID)
+    },
+    restoreBlackWindow: { [weak controller] windowID in
+        controller?.blackWindowController.restoreWindow(id: windowID)
+    },
+    // ... etc
+)
+.environmentObject(model)
+```
+
+## See Also
+
+- [NotchViewModel](/api/notch-view-model) — State management for the notch UI
+- [NotchOverlayController](/api/notch-overlay-controller) — Lifecycle and multi-display management

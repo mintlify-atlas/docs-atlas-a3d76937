@@ -1,0 +1,283 @@
+---
+title: "Terminal Command Orb Events"
+description: "Command detection and visual orb animations for CLI tools"
+---
+
+The Terminal Command Orb system detects running commands and displays animated orbs in the notch UI. It classifies commands by type, tracks execution status, and provides visual branding for popular CLI tools.
+
+## Core Types
+
+### TerminalCommandOrbEvent
+
+```swift
+struct TerminalCommandOrbEvent: Identifiable, Equatable {
+    let id: UUID
+    let displayID: CGDirectDisplayID
+    let terminalNumber: Int
+    let kind: TerminalCommandOrbKind
+    let status: TerminalCommandOrbStatus
+    let command: String
+    let duration: TimeInterval
+    let isPersistent: Bool
+}
+```
+
+<ResponseField name="id" type="UUID">
+  Unique identifier for the event.
+</ResponseField>
+
+<ResponseField name="displayID" type="CGDirectDisplayID">
+  The display where this orb should appear.
+</ResponseField>
+
+<ResponseField name="terminalNumber" type="Int">
+  The terminal instance number that triggered this event.
+</ResponseField>
+
+<ResponseField name="kind" type="TerminalCommandOrbKind">
+  The classified command type (see below).
+</ResponseField>
+
+<ResponseField name="status" type="TerminalCommandOrbStatus">
+  Current execution status (see below).
+</ResponseField>
+
+<ResponseField name="command" type="String">
+  The raw command string that was executed.
+</ResponseField>
+
+<ResponseField name="duration" type="TimeInterval">
+  How long the orb animation should display (in seconds).
+  - `.running`: `2.0` seconds
+  - `.success`: `1.0` second
+  - `.error`: `1.6` seconds
+</ResponseField>
+
+<ResponseField name="isPersistent" type="Bool">
+  Whether the command is a long-running dev server (e.g., `npm run dev`, `vite`).
+</ResponseField>
+
+### TerminalCommandOrbKind
+
+```swift
+enum TerminalCommandOrbKind: Equatable {
+    case package
+    case git
+    case build
+    case test
+    case download
+    case generic
+}
+```
+
+Classifies the type of command:
+
+- **`package`**: npm, pnpm, yarn, bun, vite, next, astro, nuxt
+- **`git`**: Any command starting with `git `
+- **`build`**: xcodebuild, swift build, cargo build, make, cmake, gradle
+- **`test`**: pytest, vitest, jest, swift test, cargo test, npm test
+- **`download`**: curl, wget, aria2, git clone, package install commands
+- **`generic`**: All other non-trivial commands
+
+### TerminalCommandOrbStatus
+
+```swift
+enum TerminalCommandOrbStatus: Equatable {
+    case running
+    case success
+    case error
+}
+```
+
+Tracks command execution state:
+
+- **`running`**: Command is currently executing
+- **`success`**: Command completed successfully (exit code 0)
+- **`error`**: Command failed (non-zero exit code)
+
+## TerminalCommandOrbClassifier
+
+Static classifier that creates and updates orb events.
+
+### makeEvent
+
+```swift
+static func makeEvent(
+    command: String,
+    displayID: CGDirectDisplayID,
+    terminalNumber: Int
+) -> TerminalCommandOrbEvent?
+```
+
+Creates a new orb event from a command string.
+
+**Parameters:**
+- `command`: The raw command string from the terminal
+- `displayID`: The display ID for the orb
+- `terminalNumber`: The terminal instance number
+
+**Returns:**
+- `TerminalCommandOrbEvent?` with `.running` status, or `nil` if the command is trivial
+
+**Behavior:**
+1. Trims whitespace and validates non-empty
+2. Normalizes the command (strips `sudo`, `env`, environment variables)
+3. Classifies the command kind
+4. Returns `nil` for trivial commands (ls, cd, pwd, echo, clear, which, whoami, cat, mkdir, touch, open)
+5. Detects persistent commands (dev servers)
+
+### makeCompletionEvent
+
+```swift
+static func makeCompletionEvent(
+    from event: TerminalCommandOrbEvent,
+    status: TerminalCommandOrbStatus
+) -> TerminalCommandOrbEvent
+```
+
+Creates a completion event from a running event.
+
+**Parameters:**
+- `event`: The original running event
+- `status`: The final status (`.success` or `.error`)
+
+**Returns:**
+- New `TerminalCommandOrbEvent` with updated status and duration
+- `isPersistent` is always set to `false` for completion events
+
+## Command Normalization
+
+The classifier normalizes commands before classification:
+
+1. Splits by whitespace
+2. Removes environment variable assignments (`FOO=bar`)
+3. Strips common prefixes: `sudo`, `env`, `nohup`, `time`, `command`
+4. Extracts base command name from full paths
+5. Preserves arguments for multi-word detection
+
+**Example:**
+```
+"sudo env FOO=bar npm install" → "npm install" → .download
+"/usr/bin/git commit -m 'fix'" → "git commit -m 'fix'" → .git
+```
+
+## Persistent Commands
+
+The following command patterns are marked as persistent (`isPersistent: true`):
+
+- `npm run dev`, `npm run start`
+- `pnpm dev`, `pnpm start`
+- `yarn dev`, `yarn start`
+- `bun dev`, `bun run dev`
+- `vite`
+- `next dev`
+- `astro dev`
+- `nuxt dev`
+
+Persistent commands indicate long-running dev servers that should display orbs differently.
+
+## CLI Command Branding
+
+### CLICommandBranding
+
+```swift
+struct CLICommandBranding {
+    let title: String?
+    let icon: NSImage?
+}
+```
+
+Provides custom titles and icons for whitelisted AI CLI tools.
+
+<ResponseField name="title" type="String?">
+  Custom window title for the command, or `nil` to keep default "NotchTerminal" title.
+</ResponseField>
+
+<ResponseField name="icon" type="NSImage?">
+  Custom icon for the command, or `nil` for no custom icon.
+</ResponseField>
+
+### CLICommandBrandingResolver
+
+```swift
+static func branding(for command: String) -> CLICommandBranding
+```
+
+Returns branding information for a command string.
+
+**Whitelisted AI CLI Tools:**
+
+Only these commands receive custom branding:
+
+- **OpenAI**: `openai`, `codex`
+- **Anthropic**: `claude`, `claude code`, `claud code`
+- **Google**: `gemini`, `gemini cli`, `gemini-cli`
+- **Qwen**: `qwen`, `qwen-cli`
+- **Meta**: `llama`
+- **Ollama**: `ollama`
+- **GitHub**: `copilot`, `gh copilot`, `github-copilot-cli`
+- **OpenCode**: `opencode`
+- **Aider**: `aider`
+- **Cursor**: `cursor`
+- **Continue**: `continue`
+- **LM Studio**: `lms`
+- **Hugging Face**: `huggingface-cli`
+- **Replicate**: `replicate`
+- **Mistral**: `mistral`
+- **Groq**: `groq`
+- **Perplexity**: `pplx`
+- **Phind**: `phind`
+- **LocalAI**: `local-ai`
+- **LangChain**: `langchain`
+- **MLX**: `mlx_lm`
+- **Transformers**: `transformers-cli`
+- **Open Interpreter**: `interpreter`
+- **ShellGPT**: `sgpt`
+- **AI Chat**: `ai`
+- **Cody**: `cody`
+
+**Custom Icons Available For:**
+
+- `opencode` → `CLIOpencode` asset
+- `gemini`, `gemini cli`, `gemini-cli` → `CLIGemini` asset
+- `qwen`, `qwen-cli` → `CLIQwen` asset
+- `copilot`, `gh copilot`, `github-copilot-cli` → `CLICopilot` asset
+- `codex` → `CLICodex` asset
+- `claude`, `claude code`, `claud code` → `CLIClaude` asset
+
+**Returns:**
+- `CLICommandBranding(title: nil, icon: nil)` for non-whitelisted commands
+- `CLICommandBranding(title: "commandName", icon: image)` for AI CLI tools
+
+## Example Usage
+
+```swift
+// Classify a command
+if let event = TerminalCommandOrbClassifier.makeEvent(
+    command: "npm run dev",
+    displayID: displayID,
+    terminalNumber: 1
+) {
+    print(event.kind)        // .package
+    print(event.status)      // .running
+    print(event.isPersistent) // true
+    print(event.duration)    // 2.0
+}
+
+// Create completion event
+let completionEvent = TerminalCommandOrbClassifier.makeCompletionEvent(
+    from: event,
+    status: .success
+)
+print(completionEvent.duration) // 1.0
+print(completionEvent.isPersistent) // false
+
+// Get branding for AI CLI
+let branding = CLICommandBrandingResolver.branding(for: "opencode")
+if let title = branding.title {
+    print("Custom title: \(title)") // "opencode"
+}
+if let icon = branding.icon {
+    // Use custom icon
+}
+```

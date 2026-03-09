@@ -1,0 +1,151 @@
+---
+title: "TerminalWindowItem"
+description: "Display model representing a terminal window in the NotchTerminal UI"
+---
+
+`TerminalWindowItem` is a lightweight, immutable struct that represents the display state of a terminal window. It is used to populate the notch UI grid and window switcher, providing all necessary information for rendering thumbnails, titles, and status indicators.
+
+## Struct Declaration
+
+```swift
+struct TerminalWindowItem: Identifiable
+```
+
+Conforms to `Identifiable` for use in SwiftUI `ForEach` loops.
+
+## Properties
+
+### id
+
+Unique, stable identifier for the window.
+
+```swift
+let id: UUID
+```
+
+<ResponseField name="id" type="UUID" required>
+  Persists across minimize/restore and survives session restoration. Used as the `Identifiable` conformance key.
+</ResponseField>
+
+### number
+
+Sequential display number shown in the UI.
+
+```swift
+let number: Int
+```
+
+<ResponseField name="number" type="Int" required>
+  Human-readable window number (1, 2, 3…). Always sequential with no gaps; renumbered when windows are closed.
+</ResponseField>
+
+### displayID
+
+Display where the window is currently located.
+
+```swift
+let displayID: CGDirectDisplayID
+```
+
+<ResponseField name="displayID" type="CGDirectDisplayID" required>
+  CoreGraphics display identifier. Used to group windows by monitor in multi-display scenarios.
+</ResponseField>
+
+### title
+
+Display title shown in the window header and notch UI.
+
+```swift
+let title: String
+```
+
+<ResponseField name="title" type="String" required>
+  Defaults to "NotchTerminal" but changes to branding names (e.g., "OpenCode", "git", "npm") based on the active terminal command.
+</ResponseField>
+
+### icon
+
+Optional icon shown alongside the title.
+
+```swift
+let icon: NSImage?
+```
+
+<ResponseField name="icon" type="NSImage?">
+  Branding icon for recognized commands (e.g., OpenCode logo, git icon). `nil` for generic terminals.
+</ResponseField>
+
+### preview
+
+Thumbnail image of the window contents.
+
+```swift
+let preview: NSImage?
+```
+
+<ResponseField name="preview" type="NSImage?">
+  Captured snapshot of the window's content view. For minimized windows, this is the frozen snapshot from minimize time. For visible windows, this is generated on-demand.
+</ResponseField>
+
+## State Properties
+
+### isMinimized
+
+Whether the window is minimized to the notch.
+
+```swift
+let isMinimized: Bool
+```
+
+<ResponseField name="isMinimized" type="Bool" required>
+  `true` when the window is docked in the notch; `false` when visible on screen.
+</ResponseField>
+
+### isAlwaysOnTop
+
+Whether the window is pinned above other windows.
+
+```swift
+let isAlwaysOnTop: Bool
+```
+
+<ResponseField name="isAlwaysOnTop" type="Bool" required>
+  `true` when the window uses `.floating` level and appears above other apps across all spaces.
+</ResponseField>
+
+### isActive
+
+Whether the window is currently the key window.
+
+```swift
+let isActive: Bool
+```
+
+<ResponseField name="isActive" type="Bool" required>
+  `true` when this window is the active key window receiving keyboard input.
+</ResponseField>
+
+## Usage
+
+`TerminalWindowItem` instances are created by `MetalBlackWindowsManager` and published via the `onTerminalItemsChanged` callback:
+
+```swift
+windowsManager.onTerminalItemsChanged = { items in
+    // items: [TerminalWindowItem]
+    // Sorted by window number (1, 2, 3…)
+}
+```
+
+The items are used to render:
+- Notch UI grid thumbnails
+- Window switcher overlays
+- Multi-display grouping in the notch
+- Status badges (minimized, always-on-top, active)
+
+## Implementation Notes
+
+- All properties are immutable (`let`)
+- Created fresh on every state change by `makeTerminalItem(from:)` in `MetalBlackWindowsManager`
+- The array is always sorted by `number` before publication
+- Preview snapshots are captured using `bitmapImageRepForCachingDisplay(in:)`
+- Icons and titles update automatically based on terminal command branding detection
