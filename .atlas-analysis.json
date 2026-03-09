@@ -1,0 +1,115 @@
+{
+  "projectType": "frontend",
+  "projectName": "NotchTerminal",
+  "projectDescription": "A macOS app that puts terminal workflows in the notch area with Metal-based visual effects and multi-display support.",
+  "theme": "aspen",
+  "primaryColor": "#242424",
+  "lightColor": "#aeaeac",
+  "darkColor": "#484641",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "installation",
+              "quickstart"
+            ]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/notch-overlay",
+              "features/terminal-windows",
+              "features/visual-effects",
+              "features/multi-display"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/settings",
+              "guides/keyboard-shortcuts",
+              "guides/localization",
+              "guides/session-management"
+            ]
+          },
+          {
+            "group": "Development",
+            "pages": [
+              "development/architecture",
+              "development/building",
+              "development/contributing"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "App Lifecycle",
+            "pages": [
+              "api/notch-terminal-app",
+              "api/app-preferences"
+            ]
+          },
+          {
+            "group": "Notch System",
+            "pages": [
+              "api/notch-view-model",
+              "api/notch-overlay-controller",
+              "api/notch-capsule-view"
+            ]
+          },
+          {
+            "group": "Window Management",
+            "pages": [
+              "api/metal-black-windows-manager",
+              "api/terminal-window-item"
+            ]
+          },
+          {
+            "group": "Metal Rendering",
+            "pages": [
+              "api/metal-effect-renderer",
+              "api/metal-shaders"
+            ]
+          },
+          {
+            "group": "Services",
+            "pages": [
+              "api/language-manager",
+              "api/terminal-command-orb"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Notch overlay with expand-on-hover interaction",
+    "Floating terminal windows with Metal visual effects",
+    "Multi-display support with per-display configuration",
+    "Aurora background and CRT filter effects",
+    "Session persistence with SwiftData",
+    "Multi-language support (English, Spanish, French, Japanese)",
+    "Open ports panel with process management",
+    "Dock-to-notch animation and minimize behavior"
+  ],
+  "publicApiSurface": [
+    "NotchTerminalApp (main app entry point)",
+    "NotchViewModel (notch state management)",
+    "NotchOverlayController (notch lifecycle)",
+    "MetalBlackWindowsManager (terminal window lifecycle)",
+    "AppPreferences (user defaults keys and helpers)",
+    "LanguageManager (localization API)",
+    "MetalEffectRenderer (Metal shader pipeline)",
+    "TerminalSession (SwiftData model)",
+    "TerminalWindowItem (window display model)",
+    "NSScreen+Notch (screen notch detection extension)"
+  ]
+}
