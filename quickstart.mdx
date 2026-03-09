@@ -1,0 +1,167 @@
+---
+title: Quickstart
+description: Get up and running with NotchTerminal in 5 minutes
+---
+
+## Launch NotchTerminal
+
+After building or downloading NotchTerminal, launch the app from your Applications folder or Xcode.
+
+<Steps>
+  <Step title="First Launch">
+    When you launch NotchTerminal for the first time, you'll see the notch overlay appear at the top of your screen. It starts in a collapsed state.
+  </Step>
+  
+  <Step title="Hover to Expand">
+    Move your mouse cursor to the top notch area. The notch will expand after a brief delay (configurable in settings) to show the control panel.
+  </Step>
+  
+  <Step title="Open Your First Terminal">
+    Click the **New** button in the expanded notch to create your first terminal window.
+    
+    ```bash
+    # Your terminal will open with /bin/zsh
+    # Try a command:
+    ls -la
+    ```
+  </Step>
+</Steps>
+
+## Basic Terminal Operations
+
+### Minimize and Restore
+
+<AccordionGroup>
+  <Accordion title="Minimize a Terminal">
+    Click the minimize button in the terminal window's header, or press `⌘M`. The terminal will animate into the notch as a chip.
+  </Accordion>
+  
+  <Accordion title="Restore from Notch">
+    Hover over the notch to see your minimized terminals. Click on a terminal chip to restore it.
+  </Accordion>
+</AccordionGroup>
+
+### Reorganize Windows
+
+If you have multiple terminal windows open, use the **Reorg** button in the notch to automatically reorganize them in a grid layout on your current display.
+
+### Dock to Notch (Experimental)
+
+<Note>
+  This feature requires enabling "Drag to Notch" in Settings → Experimental.
+</Note>
+
+Drag a terminal window close to the notch area. When it gets near enough, it will shrink slightly and highlight. Release to minimize it to the notch.
+
+## Keyboard Shortcuts
+
+Use these shortcuts to boost your productivity:
+
+| Shortcut | Action | Description |
+|----------|--------|-------------|
+| `⌘C` | Copy | Copy selected text |
+| `⌘V` | Paste | Paste from clipboard |
+| `⌘A` | Select All | Select all text in terminal |
+| `⌘K` | Clear Buffer | Clear the terminal buffer |
+| `⌘F` | Search | Search terminal output (sends Ctrl+R) |
+| `⌘W` | Close | Close the terminal session |
+| `⌘+` | Increase Font | Increase terminal font size |
+| `⌘-` | Decrease Font | Decrease terminal font size |
+
+<Tip>
+  See the full [keyboard shortcuts guide](/guides/keyboard-shortcuts) for all available shortcuts.
+</Tip>
+
+## Context Menu Actions
+
+Right-click in any terminal window to access:
+
+- **Copy** — Copy selected text
+- **Paste** — Paste from clipboard
+- **Select All** — Select all text
+- **Clear Buffer** — Clear the terminal
+- **Search** — Search output (Ctrl+R)
+- **Close** — Send `exit` command
+
+## Drag and Drop Files
+
+Drag files or folders from Finder into a terminal window. NotchTerminal will insert the escaped path at the cursor position:
+
+```bash
+# After dropping a folder:
+cd /Users/you/Documents/MyProject
+
+# After dropping a file:
+cat /Users/you/Documents/myfile.txt
+```
+
+## Advanced Features
+
+### Always On Top
+
+Right-click the terminal window header and select **Always On Top** to keep a terminal above all other windows. The window will have a pin indicator when this is enabled.
+
+### Compact Mode
+
+Toggle **Compact Mode** from the context menu to shrink a terminal to 220×220px for quick reference.
+
+### Bulk Operations
+
+Click the **Bulk** button in the notch overlay to access:
+
+- **Restore All** — Restore all minimized terminals
+- **Minimize All** — Minimize all visible terminals
+- **Close All** — Close all terminals (with confirmation if enabled)
+- **Close All on This Display** — Close terminals on the current screen only
+
+## Open Ports Panel
+
+NotchTerminal includes a panel to view and manage listening TCP ports:
+
+<Steps>
+  <Step title="Open the Panel">
+    Click the network icon in a terminal window's header to open the Open Ports panel.
+  </Step>
+  
+  <Step title="View Listening Ports">
+    See all TCP ports currently listening on your system, filtered by common development ports.
+  </Step>
+  
+  <Step title="Kill Processes">
+    Click the kill button next to any process to terminate it. Useful for freeing up ports during development.
+  </Step>
+</Steps>
+
+<Warning>
+  Killing processes will terminate them immediately without confirmation. Use with caution.
+</Warning>
+
+## Tips for Productivity
+
+<CardGroup cols={2}>
+  <Card title="Visual Effects" icon="sparkles" href="/features/visual-effects">
+    Enable Aurora backgrounds and CRT filters
+  </Card>
+  <Card title="Settings" icon="gear" href="/guides/settings">
+    Customize notch behavior and appearance
+  </Card>
+  <Card title="Localization" icon="language" href="/guides/localization">
+    Switch languages or contribute translations
+  </Card>
+  <Card title="Multi-Display" icon="display" href="/features/multi-display">
+    Configure per-display settings
+  </Card>
+</CardGroup>
+
+## Next Steps
+
+Now that you're familiar with the basics:
+
+- Explore [Core Features](/features/notch-overlay) to learn about advanced notch interactions
+- Check the [Settings Guide](/guides/settings) to customize your experience
+- Read the [Architecture](/development/architecture) to understand how NotchTerminal works
+- Learn about [Session Management](/guides/session-management) for persistent terminal sessions
+
+<Tip>
+  Join the project on [GitHub](https://github.com/iDams/NotchTerminal) to report issues or contribute!
+</Tip>

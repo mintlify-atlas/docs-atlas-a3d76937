@@ -1,0 +1,102 @@
+---
+title: "NSScreen+Notch"
+description: "Extension for detecting and measuring the notch area on MacBook Pro displays"
+---
+
+## Overview
+
+The `NSScreen+Notch` extension adds computed properties to `NSScreen` for detecting and measuring the physical notch on MacBook Pro displays with a notch.
+
+```swift
+import AppKit
+
+extension NSScreen {
+    var notchSize: CGSize { get }
+    func notchSizeOrFallback(fallback: CGSize) -> CGSize
+}
+```
+
+## Properties
+
+<ParamField path="notchSize" type="CGSize">
+  Returns the size of the physical notch if present, or `.zero` if the screen has no notch.
+  
+  The calculation uses `safeAreaInsets.top` and `auxiliaryTopLeftArea`/`auxiliaryTopRightArea` to determine the notch dimensions.
+</ParamField>
+
+## Methods
+
+<ParamField path="notchSizeOrFallback(fallback:)" type="(CGSize) -> CGSize">
+  Returns the notch size if available, otherwise returns the provided fallback size.
+  
+  **Parameters:**
+  - `fallback`: The size to return if the screen has no notch
+  
+  **Returns:** The notch size or the fallback value
+</ParamField>
+
+## Implementation Details
+
+The `notchSize` property:
+
+1. Checks for macOS 12.0+ availability
+2. Verifies `safeAreaInsets.top > 0` (indicates a notch is present)
+3. Calculates notch width using screen width minus left and right auxiliary areas
+4. Returns `.zero` if no notch is detected
+
+```swift
+var notchSize: CGSize {
+    guard #available(macOS 12.0, *) else { return .zero }
+    guard safeAreaInsets.top > 0 else { return .zero }
+
+    let notchHeight = safeAreaInsets.top
+    let fullWidth = frame.width
+    let leftPadding = auxiliaryTopLeftArea?.width ?? 0
+    let rightPadding = auxiliaryTopRightArea?.width ?? 0
+    guard leftPadding > 0, rightPadding > 0 else { return .zero }
+
+    let notchWidth = fullWidth - leftPadding - rightPadding
+    guard notchWidth > 0 else { return .zero }
+    return CGSize(width: notchWidth, height: notchHeight)
+}
+```
+
+## Usage Example
+
+```swift
+import AppKit
+
+// Check if screen has a notch
+let screen = NSScreen.main!
+let notchSize = screen.notchSize
+
+if notchSize != .zero {
+    print("Screen has notch: \(notchSize.width) x \(notchSize.height)")
+} else {
+    print("Screen has no notch")
+}
+
+// Use fallback for non-notch screens
+let size = screen.notchSizeOrFallback(fallback: CGSize(width: 200, height: 30))
+```
+
+## Integration with NotchTerminal
+
+NotchTerminal uses this extension to:
+
+- Detect whether a display has a physical notch
+- Calculate the notch overlay position and size
+- Determine fallback pill dimensions for non-notch displays
+- Adjust visual effects based on notch presence
+
+See [NotchOverlayController](/api/notch-overlay-controller) for usage in the notch panel lifecycle.
+
+## Platform Requirements
+
+- macOS 12.0+ (for `safeAreaInsets` API)
+- Returns `.zero` on older macOS versions or displays without a notch
+
+## See Also
+
+- [NotchViewModel](/api/notch-view-model) — Uses notch detection for UI state
+- [AppPreferences](/api/app-preferences) — Per-display notch configuration

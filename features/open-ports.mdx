@@ -1,0 +1,217 @@
+---
+title: "Open Ports Panel"
+description: "View and manage listening TCP ports directly from NotchTerminal"
+---
+
+## Overview
+
+NotchTerminal includes an integrated Open Ports panel that lets you view all listening TCP ports on your system and kill processes by PID — perfect for freeing up ports during development.
+
+<img
+  src="https://placehold.co/600x400/242424/aeaeac?text=Open+Ports+Panel"
+  alt="Open Ports Panel"
+  style={{ borderRadius: '8px' }}
+/>
+
+## Opening the Panel
+
+Click the network icon in any terminal window's header to open the Open Ports popover.
+
+The panel appears as a 340×420px popover attached to the terminal window.
+
+## Features
+
+### Port Scope Filtering
+
+<Tabs>
+  <Tab title="Dev Ports">
+    Shows only ports likely to be development-related:
+    
+    **Common dev ports:**
+    - 3000, 3001 — React, Node.js dev servers
+    - 4000, 4200 — Angular, custom dev servers
+    - 5000, 5173 — Flask, Vite
+    - 5432 — PostgreSQL
+    - 6379 — Redis
+    - 8000, 8080, 8081 — Django, HTTP servers
+    - 9000, 9229 — Node.js debugging
+    
+    **Dev process detection:**
+    The panel also identifies processes by command name: node, bun, deno, python, ruby, java, go, docker, postgres, redis, nginx, vite, next
+  </Tab>
+  
+  <Tab title="All Ports">
+    Shows every listening TCP port on the system, including system services and background processes.
+  </Tab>
+</Tabs>
+
+### Search & Filter
+
+Use the search field to filter ports by:
+- Port number (e.g., `3000`)
+- Process ID (e.g., `12345`)
+- Command name (e.g., `node`)
+- Endpoint (e.g., `*:3000`)
+
+### Kill Processes
+
+Click the `×` button next to any port entry to terminate the process:
+
+1. Sends `SIGTERM` first (graceful shutdown)
+2. Sends `SIGKILL` if `SIGTERM` fails (force kill)
+
+<Warning>
+  Killing processes will terminate them immediately. Use caution when killing system processes.
+</Warning>
+
+## Implementation Details
+
+### Port Detection
+
+The panel uses `/usr/sbin/lsof` to list listening TCP ports:
+
+```swift
+static func fetchListeningPorts() async throws -> [OpenPortEntry] {
+    let raw = try runCommand("/usr/sbin/lsof", arguments: ["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpcn"])
+    let parsed = parseLsofMachineOutput(raw.output)
+    return parsed.sorted { lhs, rhs in
+        lhs.port == rhs.port ? lhs.pid < rhs.pid : lhs.port < rhs.port
+    }
+}
+```
+
+**Flags explained:**
+- `-nP` — Don't resolve hostnames or port names (numeric output)
+- `-iTCP` — Only TCP connections
+- `-sTCP:LISTEN` — Only listening sockets
+- `-Fpcn` — Machine-readable format: PID, command, network endpoint
+
+### OpenPortEntry Model
+
+Each port is represented by an `OpenPortEntry` struct:
+
+```swift
+struct OpenPortEntry: Identifiable, Hashable {
+    let pid: Int              // Process ID
+    let port: Int             // Port number
+    let command: String       // Command name (e.g., "node")
+    let endpoint: String      // Full endpoint (e.g., "*:3000")
+    
+    var id: String { "\(pid)-\(port)-\(endpoint)" }
+    var isLikelyDev: Bool     // Whether port is dev-related
+}
+```
+
+### Dev Port Detection
+
+The `isLikelyDev` property checks:
+
+1. **Port number** — Matches common dev ports (3000, 5432, etc.)
+2. **Process name** — Contains dev-related keywords (node, python, docker, etc.)
+
+```swift
+var isLikelyDev: Bool {
+    if OpenPortEntry.devPorts.contains(port) { return true }
+    let normalized = command.lowercased()
+    return OpenPortEntry.devProcessHints.contains { normalized.contains($0) }
+}
+
+private static let devPorts: Set<Int> = [
+    3000, 3001, 4000, 4200, 5000, 5173, 5432, 6379, 8000, 8080, 8081, 9000, 9229
+]
+
+private static let devProcessHints: [String] = [
+    "node", "bun", "deno", "python", "ruby", "java", "go", "docker", "postgres", "redis", "nginx", "vite", "next"
+]
+```
+
+### Process Termination
+
+```swift
+static func terminate(pid: Int) async -> Bool {
+    // Try graceful shutdown
+    if (try? runCommand("/bin/kill", arguments: ["-TERM", String(pid)]).status) == 0 {
+        return true
+    }
+    // Force kill if graceful fails
+    if (try? runCommand("/bin/kill", arguments: ["-KILL", String(pid)]).status) == 0 {
+        return true
+    }
+    return false
+}
+```
+
+## UI Components
+
+### Header
+
+- **Title** — "Open Ports" with green status indicator
+- **Refresh button** — Reload port list
+- **Port counts** — Shows dev and other port counts
+
+### Scope Selector
+
+Two-tab segmented control for switching between Dev and All scopes.
+
+### Port Rows
+
+Each port displays:
+- **Status indicator** — Green for dev ports, gray for others
+- **Port and command** — e.g., `:3000 node`
+- **Kill button** — Terminate the process
+
+Visual hierarchy:
+- Dev ports use `.thickMaterial` background
+- Other ports use `.regularMaterial` background
+
+## Localization
+
+The Open Ports panel is fully localized:
+
+```swift
+"openPorts.title".localized                  // "Open Ports"
+"openPorts.scope.dev".localized             // "Dev"
+"openPorts.scope.all".localized             // "All"
+"openPorts.search.placeholder".localized    // "Filter ports..."
+"openPorts.scanning".localized              // "Scanning..."
+"openPorts.empty.dev".localized            // "No dev ports found"
+"openPorts.empty.all".localized            // "No listening ports"
+```
+
+## Performance
+
+- Port scanning runs on `DispatchQueue.global(qos: .userInitiated)`
+- Results are cached until refresh
+- UI updates use SwiftUI's declarative binding system
+
+## Use Cases
+
+<AccordionGroup>
+  <Accordion title="Free Up Ports During Development">
+    Kill a server running on port 3000 to start a new one without conflicts.
+  </Accordion>
+  
+  <Accordion title="Debug Port Conflicts">
+    Quickly identify which process is using a specific port.
+  </Accordion>
+  
+  <Accordion title="Monitor Running Services">
+    Check which databases and services are currently listening.
+  </Accordion>
+  
+  <Accordion title="Clean Up Zombie Processes">
+    Terminate dev servers that didn't shut down properly.
+  </Accordion>
+</AccordionGroup>
+
+## Limitations
+
+- Only shows **TCP** ports (UDP not supported)
+- Only shows **listening** ports (not established connections)
+- Requires `/usr/sbin/lsof` and `/bin/kill` (available on all macOS systems)
+- No confirmation dialog before killing processes
+
+## See Also
+
+- [Terminal Windows](/features/terminal-windows) — Main terminal window features
+- [Keyboard Shortcuts](/guides/keyboard-shortcuts) — Terminal shortcuts

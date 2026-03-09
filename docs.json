@@ -42,7 +42,8 @@
               "features/notch-overlay",
               "features/terminal-windows",
               "features/visual-effects",
-              "features/multi-display"
+              "features/multi-display",
+              "features/open-ports"
             ]
           },
           {
@@ -101,6 +102,13 @@
             "pages": [
               "api/language-manager",
               "api/terminal-command-orb"
+            ]
+          },
+          {
+            "group": "Models & Extensions",
+            "pages": [
+              "api/terminal-session",
+              "api/nsscreen-notch"
             ]
           }
         ]

@@ -1,0 +1,189 @@
+---
+title: "TerminalSession"
+description: "SwiftData model for persisting terminal session state"
+---
+
+## Overview
+
+`TerminalSession` is a SwiftData `@Model` class that persists terminal window state for restoration across app launches.
+
+```swift
+import Foundation
+import SwiftData
+
+@Model
+final class TerminalSession {
+    @Attribute(.unique) var id: UUID
+    var workingDirectory: String
+    var windowWidth: Double
+    var windowHeight: Double
+    var isDockedToNotch: Bool
+    var lastKnownDisplayID: String
+    var creationTimestamp: Date
+}
+```
+
+## Properties
+
+<ParamField path="id" type="UUID" required>
+  Unique identifier for the terminal session. Marked with `@Attribute(.unique)` for uniqueness constraint.
+</ParamField>
+
+<ParamField path="workingDirectory" type="String">
+  The working directory path of the terminal session. Used to restore the terminal to the correct directory on relaunch.
+  
+  Default: `NSHomeDirectory()`
+</ParamField>
+
+<ParamField path="windowWidth" type="Double">
+  The width of the terminal window in points.
+  
+  Default: `640.0`
+</ParamField>
+
+<ParamField path="windowHeight" type="Double">
+  The height of the terminal window in points.
+  
+  Default: `400.0`
+</ParamField>
+
+<ParamField path="isDockedToNotch" type="Bool">
+  Whether the terminal was minimized to the notch when the session was saved.
+  
+  Default: `false`
+</ParamField>
+
+<ParamField path="lastKnownDisplayID" type="String">
+  The display ID (as a string) where the terminal was last shown. Used to restore terminals to the correct display in multi-monitor setups.
+  
+  Default: `""` (empty string)
+</ParamField>
+
+<ParamField path="creationTimestamp" type="Date">
+  When the terminal session was created.
+  
+  Default: `Date()` (current date/time)
+</ParamField>
+
+## Initializer
+
+```swift
+init(
+    id: UUID = UUID(), 
+    workingDirectory: String = NSHomeDirectory(), 
+    windowWidth: Double = 640.0, 
+    windowHeight: Double = 400.0, 
+    isDockedToNotch: Bool = false, 
+    lastKnownDisplayID: String = "",
+    creationTimestamp: Date = Date()
+)
+```
+
+All parameters have default values, so you can create a session with minimal configuration:
+
+```swift
+// Minimal session
+let session = TerminalSession()
+
+// Customized session
+let session = TerminalSession(
+    workingDirectory: "/Users/me/projects",
+    windowWidth: 800,
+    windowHeight: 600,
+    lastKnownDisplayID: "12345"
+)
+```
+
+## SwiftData Integration
+
+NotchTerminal configures SwiftData in `NotchTerminalApp`:
+
+```swift
+do {
+    modelContainer = try ModelContainer(for: TerminalSession.self)
+} catch {
+    print("Failed to initialize SwiftData container: \(error)")
+}
+```
+
+The model container is passed to `NotchOverlayController` for session persistence.
+
+## Session Lifecycle
+
+### Saving Sessions
+
+Sessions are captured from active terminal windows using `MetalBlackWindowsManager.currentSessions()`:
+
+```swift
+func currentSessions() -> [TerminalSession] {
+    windows.values.map { instance in
+        TerminalSession(
+            id: instance.id,
+            workingDirectory: normalizedWorkingDirectory(instance.currentDirectory),
+            windowWidth: instance.expandedFrame.width,
+            windowHeight: instance.expandedFrame.height,
+            isDockedToNotch: instance.isMinimized,
+            lastKnownDisplayID: String(instance.displayID),
+            creationTimestamp: Date()
+        )
+    }
+}
+```
+
+### Restoring Sessions
+
+Session restoration is a work-in-progress feature. When implemented, it will:
+
+1. Load all `TerminalSession` objects from SwiftData on app launch
+2. Create terminal windows with the saved dimensions
+3. Set the working directory for each terminal
+4. Restore minimized state if `isDockedToNotch` is true
+5. Move terminals to their last known display
+
+## Working Directory Normalization
+
+NotchTerminal normalizes working directory paths to ensure they are valid:
+
+- Trims whitespace
+- Verifies the path starts with `/`
+- Checks that the path exists and is a directory
+- Falls back to `NSHomeDirectory()` if invalid
+
+## Usage Example
+
+```swift
+import SwiftData
+
+// Save current sessions
+let sessions = windowsManager.currentSessions()
+for session in sessions {
+    modelContext.insert(session)
+}
+try? modelContext.save()
+
+// Load sessions on next launch
+let descriptor = FetchDescriptor<TerminalSession>(
+    sortBy: [SortDescriptor(\.creationTimestamp, order: .reverse)]
+)
+let savedSessions = try? modelContext.fetch(descriptor)
+
+// Restore each session
+for session in savedSessions ?? [] {
+    windowsManager.createWindow(
+        displayID: CGDirectDisplayID(session.lastKnownDisplayID) ?? defaultDisplayID,
+        anchorScreen: screenForDisplayID(session.lastKnownDisplayID),
+        session: session,
+        notchTargetsProvider: notchTargets
+    )
+}
+```
+
+## Persistence Scope
+
+Sessions persist across app launches but are stored locally on the device. They are not synced via iCloud or other cloud storage.
+
+## See Also
+
+- [NotchTerminalApp](/api/notch-terminal-app) — SwiftData container setup
+- [MetalBlackWindowsManager](/api/metal-black-windows-manager) — Window lifecycle and session capture
+- [Session Management Guide](/guides/session-management) — User guide for session persistence
